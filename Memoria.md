@@ -238,3 +238,9 @@ Expone REST a Flutter y Angular; consume ML/GenAI por HTTP interno y es la fuent
     - `IntegrationTest/RoutingTests.cs`: Actualizada la prueba de enrutamiento para validar que en producción con `EnableOpenApi=true` las rutas `/openapi/v1.json`, `/scalar` y `/scalar/v1` retornen `200 OK`.
   - **Seguridad:** El middleware `SecurityHeadersMiddleware` mantiene exención de Content-Security-Policy estricto para `/scalar` y `/openapi` sin exponer secretos, tokens ni infraestructura sensible.
   - **Verificación:** Solución completa compilada en Release (0 errores, 0 advertencias).
+- **2026-11-28 (Corrección de Ejecución OWASP ZAP Baseline en CI/CD):**
+  - **Objetivo y alcance:** Diagnosticar y resolver el fallo `Connection refused` (exit code 3) en el workflow `s15-owasp-zap-dast.yml` al ejecutar `zaproxy/action-baseline@v0.15.0`.
+  - **Causa raíz:** En runners Linux de GitHub Actions, los procesos lanzados con `&` sin desacoplamiento de subshell o en contenedores con aislamiento de puertos son terminados o no exponen el puerto 8000 a la interfaz del host en la que ZAP baseline opera.
+  - **Componentes y archivos adaptados:**
+    - `.github/workflows/s15-owasp-zap-dast.yml`: Lanzamiento persistente mediante `nohup env ... dotnet bin/Release/net10.0/APISDD.dll > /tmp/api.log 2>&1 &`, captura de logs estructurada, verificación estricta de puerto y respuesta HTTP con `curl -sf http://127.0.0.1:8000/health`, dump de `/tmp/api.log` ante falla y target formal `http://127.0.0.1:8000/health`.
+  - **Verificación:** SDD verificado (`check_sdd.ps1` -> `SDD-OK`), guardrails superados (`critic-guardrails.ps1` -> `PASS`) y compilación Release sin errores.

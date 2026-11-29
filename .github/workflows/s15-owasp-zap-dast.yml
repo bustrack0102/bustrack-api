@@ -15,29 +15,34 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: docker build -t bustrack-api:zap -f Dockerfile .
-      - run: |
-          docker run -d --name zap-api --network host \
-            -e PORT=8000 \
-            -e ASPNETCORE_ENVIRONMENT=Development \
-            -e Persistence__Provider=MongoDB \
-            -e ConnectionStrings__Default="Server=127.0.0.1;Database=API_SDD;User Id=sa;Password=MockPassword#123;TrustServerCertificate=True" \
-            -e MongoDb__ConnectionString="mongodb://127.0.0.1:27017/BusTrackDB" \
-            -e MongoDb__Database=BusTrackDB \
-            -e Jwt__Key=synthetic-ci-zap-test-key-minimum-32-chars \
-            -e InternalService__Key=synthetic-internal-zap-key \
-            -e DataProtection__KeysPath=/app/keys \
-            bustrack-api:zap
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Compilar y arrancar BusTrack API en segundo plano
+        run: |
+          dotnet build API_SDD/API_SDD.csproj -c Release
+          mkdir -p /tmp/keys
+          ASPNETCORE_ENVIRONMENT=Development \
+          PORT=8000 \
+          Persistence__Provider=MongoDB \
+          ConnectionStrings__Default="Server=127.0.0.1;Database=API_SDD;User Id=sa;Password=MockPassword#123;TrustServerCertificate=True" \
+          MongoDb__ConnectionString="mongodb://127.0.0.1:27017/BusTrackDB" \
+          MongoDb__Database=BusTrackDB \
+          Jwt__Key=synthetic-ci-zap-test-key-minimum-32-chars \
+          InternalService__Key=synthetic-internal-zap-key \
+          DataProtection__KeysPath=/tmp/keys \
+          dotnet run --project API_SDD/API_SDD.csproj -c Release --no-build &
+          API_PID=$!
+          echo "API iniciada con PID $API_PID"
+
           for i in $(seq 1 30); do
             if curl -sf http://127.0.0.1:8000/health; then
-              echo "API lista y respondiendo en el puerto 8000"
+              echo "API lista y respondiendo en http://127.0.0.1:8000/health"
               break
             fi
-            echo "Esperando arranque de API ($i/30)..."
+            echo "Esperando respuesta de API ($i/30)..."
             sleep 2
           done
-          echo "=== Logs del contenedor zap-api ==="
-          docker logs zap-api --tail 50
       - uses: zaproxy/action-baseline@v0.15.0
         with:
           target: 'http://127.0.0.1:8000/health'

@@ -46,6 +46,7 @@ internal sealed class SecurityHeadersMiddleware
         headers["X-Frame-Options"] = "DENY";
         headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
         headers["X-XSS-Protection"] = "0";
+        headers["Cross-Origin-Resource-Policy"] = "same-origin";
         if (!IsExempt(context.Request.Path))
         {
             headers.ContentSecurityPolicy = string.Concat("default-src 'self'; script-src 'nonce-", nonce, "'");

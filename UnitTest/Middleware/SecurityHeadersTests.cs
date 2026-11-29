@@ -42,6 +42,7 @@ public sealed class SecurityHeadersTests
         context.Response.Headers["X-Frame-Options"].ToString().Should().Be("DENY");
         context.Response.Headers["Referrer-Policy"].ToString().Should().Be("strict-origin-when-cross-origin");
         context.Response.Headers["X-XSS-Protection"].ToString().Should().Be("0");
+        context.Response.Headers["Cross-Origin-Resource-Policy"].ToString().Should().Be("same-origin");
         var csp = context.Response.Headers.ContentSecurityPolicy.ToString();
         csp.Should().Contain("nonce-");
         context.Items[SecurityHeadersMiddleware.NonceItemKey].Should().NotBeNull();

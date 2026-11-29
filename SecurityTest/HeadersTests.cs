@@ -25,6 +25,7 @@ public sealed class HeadersTests : IClassFixture<ApiFactory>
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
         response.Headers.Should().Contain(h => h.Key == "X-Content-Type-Options");
+        response.Headers.Should().Contain(h => h.Key == "Cross-Origin-Resource-Policy");
         response.Headers.Should().Contain(h =>
             h.Key == "Content-Security-Policy" && h.Value.Any(v => v.Contains("nonce-", StringComparison.Ordinal)));
         response.Headers.Should().Contain(h => h.Key == "X-Correlation-Id");

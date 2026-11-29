@@ -239,8 +239,15 @@ Expone REST a Flutter y Angular; consume ML/GenAI por HTTP interno y es la fuent
   - **Seguridad:** El middleware `SecurityHeadersMiddleware` mantiene exención de Content-Security-Policy estricto para `/scalar` y `/openapi` sin exponer secretos, tokens ni infraestructura sensible.
   - **Verificación:** Solución completa compilada en Release (0 errores, 0 advertencias).
 - **2026-11-28 (Corrección de Ejecución OWASP ZAP Baseline en CI/CD):**
-  - **Objetivo y alcance:** Diagnosticar y resolver el fallo `Connection refused` (exit code 3) en el workflow `s15-owasp-zap-dast.yml` al ejecutar `zaproxy/action-baseline@v0.15.0`.
-  - **Causa raíz:** En runners Linux de GitHub Actions, los procesos lanzados con `&` sin desacoplamiento de subshell o en contenedores con aislamiento de puertos son terminados o no exponen el puerto 8000 a la interfaz del host en la que ZAP baseline opera.
+  - **Objetivo y alcance:** Diagnosticar y resolver el fallo en la ejecución GitHub Actions #46207235539 en `s15-owasp-zap-dast.yml` (`zaproxy/action-baseline@v0.15.0`).
+  - **Causa raíz:** Ruta relativa incorrecta al invocar `dotnet bin/Release/net10.0/APISDD.dll` desde la raíz del repositorio, en lugar de `API_SDD/bin/Release/net10.0/APISDD.dll`.
   - **Componentes y archivos adaptados:**
-    - `.github/workflows/s15-owasp-zap-dast.yml`: Lanzamiento persistente mediante `nohup env ... dotnet bin/Release/net10.0/APISDD.dll > /tmp/api.log 2>&1 &`, captura de logs estructurada, verificación estricta de puerto y respuesta HTTP con `curl -sf http://127.0.0.1:8000/health`, dump de `/tmp/api.log` ante falla y target formal `http://127.0.0.1:8000/health`.
-  - **Verificación:** SDD verificado (`check_sdd.ps1` -> `SDD-OK`), guardrails superados (`critic-guardrails.ps1` -> `PASS`) y compilación Release sin errores.
+    - `.github/workflows/s15-owasp-zap-dast.yml`:
+      1. Corregida la ruta a `API_SDD/bin/Release/net10.0/APISDD.dll`.
+      2. Validación explícita de existencia del DLL (`if [ ! -f "$DLL_PATH" ]`) antes de ejecutar.
+      3. Inclusión de `ASPNETCORE_URLS=http://127.0.0.1:8000` junto con `PORT=8000`.
+      4. Detección temprana si el proceso termina (`kill -0 "$API_PID"`) con volcado inmediato de `/tmp/api.log`.
+      5. Polling activo de disponibilidad con límite de 60 segundos antes de invocar ZAP.
+      6. Target apuntando al health check real `/health`.
+      7. Persistencia con aislamiento sintético en `BusTrackDB_Import` sin tocar producción.
+  - **Verificación:** Compilación Release limpia (0 errores, 0 advertencias), SDD verificado (`SDD-OK`), guardrails superados (`PASS`).

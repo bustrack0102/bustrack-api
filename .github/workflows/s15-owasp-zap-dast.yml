@@ -21,10 +21,18 @@ jobs:
       - name: Compilar y arrancar BusTrack API en segundo plano
         run: |
           dotnet build API_SDD/API_SDD.csproj -c Release
+          DLL_PATH="API_SDD/bin/Release/net10.0/APISDD.dll"
+          if [ ! -f "$DLL_PATH" ]; then
+            echo "::error::El ensamblado $DLL_PATH no fue generado."
+            exit 1
+          fi
+          echo "Ensamblado encontrado en $DLL_PATH"
+
           mkdir -p /tmp/keys
           mkdir -p logs
           nohup env \
             ASPNETCORE_ENVIRONMENT=Development \
+            ASPNETCORE_URLS=http://127.0.0.1:8000 \
             PORT=8000 \
             Persistence__Provider=MongoDB \
             ConnectionStrings__Default="Server=127.0.0.1;Database=API_SDD;User Id=sa;Password=MockPassword#123;TrustServerCertificate=True" \
@@ -33,13 +41,20 @@ jobs:
             Jwt__Key=synthetic-ci-zap-test-key-minimum-32-chars \
             InternalService__Key=synthetic-internal-zap-key \
             DataProtection__KeysPath=/tmp/keys \
-            dotnet bin/Release/net10.0/APISDD.dll > /tmp/api.log 2>&1 &
+            dotnet "$DLL_PATH" > /tmp/api.log 2>&1 &
           
           API_PID=$!
           echo "API iniciada con PID $API_PID (log en /tmp/api.log)"
 
           READY=false
           for i in $(seq 1 30); do
+            if ! kill -0 "$API_PID" 2>/dev/null; then
+              echo "::error::El proceso de la API (PID $API_PID) terminó inesperadamente."
+              echo "=== CONTENIDO DE /tmp/api.log ==="
+              cat /tmp/api.log
+              exit 1
+            fi
+
             if curl -sf http://127.0.0.1:8000/health; then
               echo "API lista y respondiendo 200 OK en http://127.0.0.1:8000/health"
               READY=true

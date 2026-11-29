@@ -39,6 +39,8 @@ jobs:
             MongoDb__ConnectionString="mongodb://127.0.0.1:27017/BusTrackDB_Import" \
             MongoDb__Database=BusTrackDB_Import \
             Jwt__Key=synthetic-ci-zap-test-key-minimum-32-chars \
+            Jwt__Issuer=BusTrack-CI \
+            Jwt__Audience=BusTrack-CI-Clients \
             InternalService__Key=synthetic-internal-zap-key \
             DataProtection__KeysPath=/tmp/keys \
             dotnet "$DLL_PATH" > /tmp/api.log 2>&1 &

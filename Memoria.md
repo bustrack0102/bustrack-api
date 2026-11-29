@@ -246,8 +246,9 @@ Expone REST a Flutter y Angular; consume ML/GenAI por HTTP interno y es la fuent
       1. Corregida la ruta a `API_SDD/bin/Release/net10.0/APISDD.dll`.
       2. Validación explícita de existencia del DLL (`if [ ! -f "$DLL_PATH" ]`) antes de ejecutar.
       3. Inclusión de `ASPNETCORE_URLS=http://127.0.0.1:8000` junto con `PORT=8000`.
-      4. Detección temprana si el proceso termina (`kill -0 "$API_PID"`) con volcado inmediato de `/tmp/api.log`.
-      5. Polling activo de disponibilidad con límite de 60 segundos antes de invocar ZAP.
-      6. Target apuntando al health check real `/health`.
-      7. Persistencia con aislamiento sintético en `BusTrackDB_Import` sin tocar producción.
+      4. Configuración completa de variables requeridas por `AddJwt`: `Jwt__Key`, `Jwt__Issuer=BusTrack-CI` y `Jwt__Audience=BusTrack-CI-Clients`.
+      5. Detección temprana si el proceso termina (`kill -0 "$API_PID"`) con volcado inmediato de `/tmp/api.log`.
+      6. Polling activo de disponibilidad con límite de 60 segundos antes de invocar ZAP.
+      7. Target apuntando al health check real `/health`.
+      8. Persistencia con aislamiento sintético en `BusTrackDB_Import` sin tocar producción.
   - **Verificación:** Compilación Release limpia (0 errores, 0 advertencias), SDD verificado (`SDD-OK`), guardrails superados (`PASS`).

@@ -72,7 +72,10 @@ jobs:
             cat /tmp/api.log
             exit 1
           fi
-      - uses: zaproxy/action-baseline@v0.15.0
+      - name: Ejecutar análisis OWASP ZAP
+        uses: zaproxy/action-baseline@v0.15.0
         with:
           target: 'http://127.0.0.1:8000/health'
           fail_action: false
+          allow_issue_writing: false
+          artifact_name: zap_scan

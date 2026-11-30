@@ -6,6 +6,8 @@
 // ---------------------------------------------------------------------------
 using System.Threading;
 using ApiSDD.Common;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Attributes;
@@ -18,14 +20,27 @@ namespace ApiSDD.Data;
 /// <summary>
 /// Contexto MongoDB singleton utilizado por los servicios y checks de salud de la API.
 /// </summary>
-public sealed class MongoDbContext : IDisposable
+public sealed partial class MongoDbContext : IDisposable
 {
     private static int _bsonConventionsRegistered;
 
     private readonly MongoClient? _client;
     private readonly IMongoDatabase? _database;
+    private readonly string? _databaseName;
 
     static MongoDbContext() => EnsureBsonConventionsRegistered();
+
+    [LoggerMessage(
+        EventId = 1201,
+        Level = LogLevel.Warning,
+        Message = "MongoDb:Database '{ConfiguredDatabase}' difiere de la base embebida en la cadena de conexión '{UriDatabase}'; se usa la configuración explícita.")]
+    private static partial void LogDatabaseOverride(ILogger logger, string configuredDatabase, string uriDatabase);
+
+    [LoggerMessage(
+        EventId = 1202,
+        Level = LogLevel.Information,
+        Message = "MongoDB configurado sobre la base de datos '{DatabaseName}'.")]
+    private static partial void LogDatabaseResolved(ILogger logger, string databaseName);
 
     /// <summary>
     /// Registra de forma idempotente la representación estándar de UUID (RFC 4122) y tolerancia a campos extra
@@ -45,10 +60,11 @@ public sealed class MongoDbContext : IDisposable
             static type => type.Namespace?.StartsWith("ApiSDD.Data", StringComparison.Ordinal) == true);
     }
 
-    public MongoDbContext(IConfiguration configuration)
+    public MongoDbContext(IConfiguration configuration, ILogger<MongoDbContext>? logger = null)
     {
         EnsureBsonConventionsRegistered();
         ArgumentNullException.ThrowIfNull(configuration);
+        var effectiveLogger = logger ?? NullLogger<MongoDbContext>.Instance;
         var rawConnectionString = configuration["MongoDb:ConnectionString"]
             ?? configuration.GetConnectionString("MongoDb");
         var connectionString = SanitizeConnectionString(rawConnectionString);
@@ -65,15 +81,25 @@ public sealed class MongoDbContext : IDisposable
             settings.ConnectTimeout = TimeSpan.FromSeconds(5);
             settings.SocketTimeout = TimeSpan.FromSeconds(15);
 
-            var dbName = MongoUrl.Create(connectionString).DatabaseName;
-            if (string.IsNullOrWhiteSpace(dbName))
+            // La configuración explícita (MongoDb:Database / MongoDb__Database) es la fuente de verdad.
+            // La base embebida en la URI solo se usa como respaldo: si la cadena de conexión apunta a una
+            // base heredada (p. ej. BusTrackDB) no debe anular la base operativa declarada por el despliegue.
+            var configuredDbName = configuration["MongoDb:Database"]?.Trim();
+            var uriDbName = MongoUrl.Create(connectionString).DatabaseName;
+            var dbName = ResolveDatabaseName(configuredDbName, uriDbName);
+
+            if (!string.IsNullOrWhiteSpace(configuredDbName)
+                && !string.IsNullOrWhiteSpace(uriDbName)
+                && !string.Equals(configuredDbName, uriDbName, StringComparison.Ordinal))
             {
-                dbName = configuration["MongoDb:Database"] ?? "BusTrackDB";
+                LogDatabaseOverride(effectiveLogger, configuredDbName, uriDbName);
             }
 
             _client = new MongoClient(settings);
             _database = _client.GetDatabase(dbName);
+            _databaseName = dbName;
             IsConfigured = true;
+            LogDatabaseResolved(effectiveLogger, dbName);
         }
         catch (Exception ex) when (ex is MongoConfigurationException or FormatException or ArgumentException)
         {
@@ -82,12 +108,30 @@ public sealed class MongoDbContext : IDisposable
         }
     }
 
+    internal static string ResolveDatabaseName(string? configuredDatabase, string? uriDatabase)
+    {
+        if (!string.IsNullOrWhiteSpace(configuredDatabase))
+        {
+            return configuredDatabase;
+        }
+
+        if (!string.IsNullOrWhiteSpace(uriDatabase))
+        {
+            return uriDatabase;
+        }
+
+        return "BusTrackDB";
+    }
+
     internal static string SanitizeConnectionString(string? raw) =>
         ConfigurationSanitizer.CleanSecret(raw);
 
     public bool IsConfigured { get; }
 
     public string? ConfigurationError { get; }
+
+    /// <summary>Base de datos efectiva resuelta tras aplicar la precedencia de configuración.</summary>
+    public string? DatabaseName => _databaseName;
 
     public IMongoClient? Client => _client;
 

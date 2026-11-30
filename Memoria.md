@@ -252,3 +252,17 @@ Expone REST a Flutter y Angular; consume ML/GenAI por HTTP interno y es la fuent
       7. Target apuntando al health check real `/health`.
       8. Persistencia con aislamiento sintético en `BusTrackDB_Import` sin tocar producción.
   - **Verificación:** Compilación Release limpia (0 errores, 0 advertencias), SDD verificado (`SDD-OK`), guardrails superados (`PASS`).
+- **2026-11-30 (Incidente catálogos HTTP 500 en producción y corrección de precedencia de base Mongo):**
+  - **Síntoma:** En producción (`bustrack-api.wonderfulpebble-cdcb3396.northcentralus.azurecontainerapps.io`), `/health` y `/health/ready` responden `200`, pero los catálogos (`/api/v1/empresas`, `/rutas`, `/medios-transporte`, `/destinos`, `/paradas`, `/horarios`, `/tarifas`) y `/api/v1/catalogos/estado-actualizacion` responden `500` de forma determinista. Las consultas por id conocidas de `BusTrackDB_Import` (`hidalgo_destino_001`, `DST-UTTT`, `PAR-TULA-01`) responden `404`.
+  - **Causa raíz:** `MongoDbContext` priorizaba la base embebida en la URI de conexión sobre `MongoDb:Database`. Si el secreto `mongodb-cs` apunta a `BusTrackDB` (base heredada con `_id` ObjectId), la configuración explícita del despliegue (`MongoDb__Database=BusTrackDB_Import`, Terraform/`cd-azure.yml`) quedaba anulada. Sobre la base heredada, las lecturas tipadas directas de `paradas`, `destinos`, `horarios`, `tarifas` y `fuentes_datos` provocaban `FormatException` y `500`; las consultas por id con `_id` string no encontraban documentos (`404`).
+  - **Corrección aplicada:**
+    - `API_SDD/Data/MongoDbContext.cs`: la configuración explícita `MongoDb:Database` ahora prevalece sobre la base de la URI; la URI queda como respaldo y el valor por defecto sigue siendo `BusTrackDB`. Se registra advertencia cuando ambas difieren y se expone `DatabaseName` efectivo (log estructurado vía `LoggerMessage`).
+    - `API_SDD/Data/NoSql/MongoBusTrackStore.cs`: `ListParadasAsync`, `ListDestinosAsync`, `ListHorariosAsync`, `ListTarifasAsync`, `ListFuentesAsync` y `ListCalificacionesAsync` leen con `ListCompatibleAsync`/`DeserializeCompatible`, omitiendo documentos heredados incompatibles en lugar de fallar con `500`. Se conservan filtros y ordenamiento.
+    - `API_SDD/appsettings.Production.json`: `MongoDb:Database` alineado a `BusTrackDB_Import`.
+    - `UnitTest/Data/MongoDbContextDatabaseResolutionTests.cs`: regresiones de precedencia de base y tolerancia a `_id` ObjectId.
+  - **Validación local (sin desplegar):**
+    - URI apuntando a una copia de la base heredada + `MongoDb__Database=BusTrackDB_Import` → todos los catálogos consultados `200` y datos reales importados (la precedencia funciona).
+    - Sólo base heredada → catálogos `200` sin `500` (tolerancia funciona).
+    - `dotnet restore`, `dotnet build API_SDD.slnx -c Release` (0 errores, 0 advertencias) y `dotnet test UnitTest/UnitTest.csproj -c Release` (183/183) aprobados.
+  - **Estado:** Corrección en repositorio, sin commit/push ni despliegue. Producción **no** se declara corregida: requiere reconstruir imagen y redeploy del Container App (o publicar el nuevo commit por el flujo CD) y volver a validar los endpoints reales.
+  - **Riesgos/pendientes:** Confirmar en Azure que `mongodb-cs` apunta a la base esperada o confiar en la nueva precedencia explícita; no se dispone de `az`/`gh` en la máquina local para leer logs del Container App ni el digest desplegado.

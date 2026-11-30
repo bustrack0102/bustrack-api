@@ -207,6 +207,19 @@ internal sealed partial class MongoBusTrackStore : IBusTrackNoSqlStore, IDisposa
         return items;
     }
 
+    /// <summary>
+    /// Lee una colección tolerando documentos heredados incompatibles y aplica el filtro en memoria.
+    /// Evita que una base con esquema legado (por ejemplo, <c>_id</c> ObjectId) derive en HTTP 500.
+    /// </summary>
+    private async Task<IReadOnlyList<TDoc>> ListCompatibleWhereAsync<TDoc>(
+        string collectionName,
+        Func<TDoc, bool> predicate,
+        CancellationToken ct)
+    {
+        var items = await ListCompatibleAsync<TDoc>(collectionName, null, ct).ConfigureAwait(false);
+        return items.Where(predicate).ToList();
+    }
+
     public async Task<UsuarioDoc?> GetUsuarioByEmailAsync(string emailNormalized, CancellationToken ct) =>
         await Usuarios.Find(u => u.Correo == emailNormalized).FirstOrDefaultAsync(ct).ConfigureAwait(false);
 
@@ -399,7 +412,7 @@ internal sealed partial class MongoBusTrackStore : IBusTrackNoSqlStore, IDisposa
     public async Task<IReadOnlyList<ParadaDoc>> ListParadasAsync(CancellationToken ct)
     {
         await EnsureRoleSeededAsync(ct).ConfigureAwait(false);
-        return await Paradas.Find(Builders<ParadaDoc>.Filter.Empty).ToListAsync(ct).ConfigureAwait(false);
+        return await ListCompatibleAsync<ParadaDoc>("paradas", null, ct).ConfigureAwait(false);
     }
 
     public async Task<ParadaDoc?> GetParadaByIdAsync(string id, CancellationToken ct) =>
@@ -444,8 +457,9 @@ internal sealed partial class MongoBusTrackStore : IBusTrackNoSqlStore, IDisposa
     public async Task<IReadOnlyList<HorarioDoc>> ListHorariosAsync(Guid? rutaId, CancellationToken ct)
     {
         await EnsureRoleSeededAsync(ct).ConfigureAwait(false);
-        var filter = rutaId.HasValue ? Builders<HorarioDoc>.Filter.Eq(h => h.RutaId, rutaId.Value) : Builders<HorarioDoc>.Filter.Empty;
-        return await Horarios.Find(filter).ToListAsync(ct).ConfigureAwait(false);
+        return rutaId.HasValue
+            ? await ListCompatibleWhereAsync<HorarioDoc>("horarios", h => h.RutaId == rutaId.Value, ct).ConfigureAwait(false)
+            : await ListCompatibleAsync<HorarioDoc>("horarios", null, ct).ConfigureAwait(false);
     }
 
     public Task UpsertHorarioAsync(HorarioDoc doc, CancellationToken ct)
@@ -460,8 +474,9 @@ internal sealed partial class MongoBusTrackStore : IBusTrackNoSqlStore, IDisposa
     public async Task<IReadOnlyList<TarifaDoc>> ListTarifasAsync(Guid? rutaId, CancellationToken ct)
     {
         await EnsureRoleSeededAsync(ct).ConfigureAwait(false);
-        var filter = rutaId.HasValue ? Builders<TarifaDoc>.Filter.Eq(t => t.RutaId, rutaId.Value) : Builders<TarifaDoc>.Filter.Empty;
-        return await Tarifas.Find(filter).ToListAsync(ct).ConfigureAwait(false);
+        return rutaId.HasValue
+            ? await ListCompatibleWhereAsync<TarifaDoc>("tarifas", t => t.RutaId == rutaId.Value, ct).ConfigureAwait(false)
+            : await ListCompatibleAsync<TarifaDoc>("tarifas", null, ct).ConfigureAwait(false);
     }
 
     public Task UpsertTarifaAsync(TarifaDoc doc, CancellationToken ct)
@@ -476,7 +491,7 @@ internal sealed partial class MongoBusTrackStore : IBusTrackNoSqlStore, IDisposa
     public async Task<IReadOnlyList<DestinoDoc>> ListDestinosAsync(CancellationToken ct)
     {
         await EnsureRoleSeededAsync(ct).ConfigureAwait(false);
-        return await Destinos.Find(Builders<DestinoDoc>.Filter.Empty).ToListAsync(ct).ConfigureAwait(false);
+        return await ListCompatibleAsync<DestinoDoc>("destinos", null, ct).ConfigureAwait(false);
     }
 
     public async Task<DestinoDoc?> GetDestinoByIdAsync(string id, CancellationToken ct) =>
@@ -490,14 +505,15 @@ internal sealed partial class MongoBusTrackStore : IBusTrackNoSqlStore, IDisposa
 
     public async Task<IReadOnlyList<CalificacionDoc>> ListCalificacionesAsync(Guid? rutaId, Guid? empresaId, string? destinoId, Guid? usuarioId, CancellationToken ct)
     {
-        var fb = Builders<CalificacionDoc>.Filter;
-        var list = new List<FilterDefinition<CalificacionDoc>>();
-        if (rutaId.HasValue) list.Add(fb.Eq(c => c.RutaId, rutaId.Value));
-        if (empresaId.HasValue) list.Add(fb.Eq(c => c.EmpresaId, empresaId.Value));
-        if (!string.IsNullOrWhiteSpace(destinoId)) list.Add(fb.Eq(c => c.DestinoId, destinoId.Trim()));
-        if (usuarioId.HasValue) list.Add(fb.Eq(c => c.UsuarioId, usuarioId.Value));
-        var combined = list.Count == 0 ? fb.Empty : fb.And(list);
-        return await Calificaciones.Find(combined).SortByDescending(c => c.FechaCreacion).ToListAsync(ct).ConfigureAwait(false);
+        var trimmedDestino = string.IsNullOrWhiteSpace(destinoId) ? null : destinoId.Trim();
+        var items = await ListCompatibleAsync<CalificacionDoc>("calificaciones", null, ct).ConfigureAwait(false);
+        return items
+            .Where(c => !rutaId.HasValue || c.RutaId == rutaId.Value)
+            .Where(c => !empresaId.HasValue || c.EmpresaId == empresaId.Value)
+            .Where(c => trimmedDestino is null || string.Equals(c.DestinoId, trimmedDestino, StringComparison.Ordinal))
+            .Where(c => !usuarioId.HasValue || c.UsuarioId == usuarioId.Value)
+            .OrderByDescending(c => c.FechaCreacion)
+            .ToList();
     }
 
     public async Task<CalificacionDoc?> GetCalificacionByIdAsync(string id, CancellationToken ct) =>
@@ -573,7 +589,7 @@ internal sealed partial class MongoBusTrackStore : IBusTrackNoSqlStore, IDisposa
     public async Task<IReadOnlyList<FuenteDatoDoc>> ListFuentesAsync(CancellationToken ct)
     {
         await EnsureRoleSeededAsync(ct).ConfigureAwait(false);
-        return await Fuentes.Find(Builders<FuenteDatoDoc>.Filter.Empty).ToListAsync(ct).ConfigureAwait(false);
+        return await ListCompatibleAsync<FuenteDatoDoc>("fuentes_datos", null, ct).ConfigureAwait(false);
     }
 
     public async Task<FuenteDatoDoc?> GetFuenteByIdAsync(Guid id, CancellationToken ct) =>

@@ -23,7 +23,6 @@ public sealed record AuthResponseDto(
     string? accessToken = null,
     string? refreshToken = null,
     int expiraEnSegundos = 0,
-    bool requiereVerificacion = false,
     string? mensaje = null
 );
 
@@ -67,19 +66,5 @@ public sealed record RestablecerPasswordRequestDto(
 
 // Respuestas genéricas de mensaje
 public sealed record MessageResponseDto(
-    string mensaje
-);
-
-// Nuevos endpoints de verificación de correo
-public sealed record VerificarCorreoRequestDto(
-    string token
-);
-
-public sealed record ReenviarVerificacionRequestDto(
-    string correo
-);
-
-public sealed record VerificacionCorreoResponseDto(
-    bool verificado,
     string mensaje
 );

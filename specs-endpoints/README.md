@@ -51,8 +51,8 @@
 | `53-endpoint-admin-fuentes-importaciones` | `GET/POST /api/v1/admin/fuentes y GET/POST /api/v1/admin/importaciones` | Endpoints de administración de fuentes de datos e importaciones | Implementado |
 | `54-endpoint-consentimientos-sensores` | `POST /api/v1/usuarios/consentimiento-sensores y candidatos-parada` | Endpoints de consentimiento de sensores y candidatos de paradas | Implementado |
 | `55-endpoint-recomendaciones-historial` | `GET /api/v1/recomendaciones/historial y POST /{id}/retroalimentacion` | Endpoints de historial y retroalimentación de recomendaciones | Implementado |
-| `56-endpoint-auth-verificar-correo` | `GET /api/v1/auth/verificar-correo` | Endpoint de verificación de correo electrónico vía token criptográfico (EP-AU-11) | Implementado |
-| `57-endpoint-auth-reenviar-verificacion` | `POST /api/v1/auth/reenviar-verificacion` | Endpoint para reenvío de correo con enlace de verificación (EP-AU-12) | Implementado |
+| `56-endpoint-auth-verificar-correo` | `GET /api/v1/auth/verificar-correo` | Endpoint de verificación de correo electrónico vía token criptográfico (EP-AU-11) | Retirado (2026-12-01) |
+| `57-endpoint-auth-reenviar-verificacion` | `POST /api/v1/auth/reenviar-verificacion` | Endpoint para reenvío de correo con enlace de verificación (EP-AU-12) | Retirado (2026-12-01) |
 
 ## Reglas
 

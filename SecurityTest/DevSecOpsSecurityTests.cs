@@ -94,23 +94,31 @@ public sealed class DevSecOpsSecurityTests : IClassFixture<ApiFactory>
     }
 
     [Fact]
-    public async Task VerificacionDeCorreoRechazaTokensFalsosYPrevieneAcceso()
+    public async Task EndpointsRetiradosDeVerificacionNoRespondenYRestablecerRechazaTokensFalsos()
     {
         using var client = _factory.CreateClient();
 
-        // Token inválido o inexistente
-        var invalidVerify = await client.PostAsJsonAsync(new Uri("/api/v1/auth/verificar-correo", UriKind.Relative), new
+        // Los endpoints de verificación de correo fueron retirados del flujo de autenticación
+        var retiredVerify = await client.PostAsJsonAsync(new Uri("/api/v1/auth/verificar-correo", UriKind.Relative), new
         {
             token = "token-totalmente-invalido-1234567890",
         }).ConfigureAwait(true);
-        invalidVerify.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        retiredVerify.StatusCode.Should().Be(HttpStatusCode.NotFound);
 
-        // Token vacío o nulo
-        var emptyVerify = await client.PostAsJsonAsync(new Uri("/api/v1/auth/verificar-correo", UriKind.Relative), new
+        var retiredResend = await client.PostAsJsonAsync(new Uri("/api/v1/auth/reenviar-verificacion", UriKind.Relative), new
         {
-            token = "",
+            correo = "usuario@correo.com",
         }).ConfigureAwait(true);
-        emptyVerify.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        retiredResend.StatusCode.Should().Be(HttpStatusCode.NotFound);
+
+        // El restablecimiento de contraseña rechaza tokens inválidos o vacíos
+        var invalidReset = await client.PostAsJsonAsync(new Uri("/api/v1/auth/restablecer-password", UriKind.Relative), new
+        {
+            token = "token-totalmente-invalido-1234567890",
+            nuevaPassword = "PasswordSegura123!",
+            confirmacionPassword = "PasswordSegura123!",
+        }).ConfigureAwait(true);
+        invalidReset.StatusCode.Should().BeOneOf(HttpStatusCode.BadRequest, HttpStatusCode.UnprocessableEntity);
     }
 
     [Fact]

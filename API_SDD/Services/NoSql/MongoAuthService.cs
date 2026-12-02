@@ -179,9 +179,10 @@ internal sealed class MongoAuthService : IAuthService
             Revocado = false,
         }, cancellationToken).ConfigureAwait(false);
 
-        var issued = _jwt.CreateAccessToken(user.Id.ToString(), user.RolNombre);
+        var rol = string.IsNullOrWhiteSpace(user.RolNombre) ? "Usuario" : user.RolNombre.Trim();
+        var issued = _jwt.CreateAccessToken(user.Id.ToString(), rol);
         return new AuthResponseDto(
-            new UsuarioPerfilResumenDto(user.Id, user.NombreCompleto, user.Correo, user.RolNombre),
+            new UsuarioPerfilResumenDto(user.Id, user.NombreCompleto, user.Correo, rol),
             issued.Token,
             rawRefresh,
             _accessTokenDurationSeconds);
@@ -241,7 +242,8 @@ internal sealed class MongoAuthService : IAuthService
         await _store.UpdateRefreshTokenAsync(existing, cancellationToken).ConfigureAwait(false);
         await _store.CreateRefreshTokenAsync(replacement, cancellationToken).ConfigureAwait(false);
 
-        var issued = _jwt.CreateAccessToken(user.Id.ToString(), user.RolNombre);
+        var rol = string.IsNullOrWhiteSpace(user.RolNombre) ? "Usuario" : user.RolNombre.Trim();
+        var issued = _jwt.CreateAccessToken(user.Id.ToString(), rol);
         return new TokenRefreshResponseDto(issued.Token, newRawRefresh, _accessTokenDurationSeconds);
     }
 

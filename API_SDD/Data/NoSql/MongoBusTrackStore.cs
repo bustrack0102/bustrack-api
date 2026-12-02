@@ -1,3 +1,7 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.RegularExpressions;
+using ApiSDD.Common;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using MongoDB.Bson;
@@ -207,6 +211,81 @@ internal sealed partial class MongoBusTrackStore : IBusTrackNoSqlStore, IDisposa
         return items;
     }
 
+    internal static TDoc? DeserializeSingleCompatible<TDoc>(
+        BsonDocument rawDoc,
+        string collectionName,
+        ILogger? logger = null) where TDoc : class
+    {
+        try
+        {
+            return BsonSerializer.Deserialize<TDoc>(rawDoc);
+        }
+        catch (Exception ex) when (ex is FormatException or BsonSerializationException)
+        {
+            if (logger is not null)
+            {
+                LogLegacyDocSkipped(logger, collectionName, ex);
+            }
+
+            return null;
+        }
+    }
+
+    internal static UsuarioDoc? DeserializeUsuarioCompatible(BsonDocument rawDoc, ILogger? logger = null)
+    {
+        try
+        {
+            var normalized = rawDoc;
+            var hasNonGuidId = rawDoc.TryGetValue("_id", out var idVal) && idVal.BsonType != BsonType.Binary;
+            var needsRolDefault = !rawDoc.TryGetValue("rolNombre", out var rolVal)
+                || rolVal.BsonType != BsonType.String
+                || string.IsNullOrWhiteSpace(rolVal.AsString);
+
+            if (hasNonGuidId || needsRolDefault)
+            {
+                normalized = (BsonDocument)rawDoc.Clone();
+                if (hasNonGuidId)
+                {
+                    var idText = idVal.ToString() ?? string.Empty;
+                    var resolved = Guid.TryParse(idText, out var parsed)
+                        ? parsed
+                        : DeterministicGuidFromKey(idText);
+                    normalized["_id"] = new BsonBinaryData(resolved, GuidRepresentation.Standard);
+                }
+
+                if (needsRolDefault)
+                {
+                    normalized["rolNombre"] = "Usuario";
+                }
+            }
+
+            var doc = BsonSerializer.Deserialize<UsuarioDoc>(normalized);
+            if (string.IsNullOrWhiteSpace(doc.RolNombre))
+            {
+                doc.RolNombre = "Usuario";
+            }
+
+            return doc;
+        }
+        catch (Exception ex) when (ex is FormatException or BsonSerializationException)
+        {
+            if (logger is not null)
+            {
+                LogLegacyDocSkipped(logger, "usuarios", ex);
+            }
+
+            return null;
+        }
+    }
+
+    private static Guid DeterministicGuidFromKey(string key)
+    {
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes($"bustrack-legacy-user:{key}"));
+        Span<byte> guidBytes = stackalloc byte[16];
+        hash.AsSpan(0, 16).CopyTo(guidBytes);
+        return new Guid(guidBytes);
+    }
+
     /// <summary>
     /// Lee una colección tolerando documentos heredados incompatibles y aplica el filtro en memoria.
     /// Evita que una base con esquema legado (por ejemplo, <c>_id</c> ObjectId) derive en HTTP 500.
@@ -220,20 +299,64 @@ internal sealed partial class MongoBusTrackStore : IBusTrackNoSqlStore, IDisposa
         return items.Where(predicate).ToList();
     }
 
-    public async Task<UsuarioDoc?> GetUsuarioByEmailAsync(string emailNormalized, CancellationToken ct) =>
-        await Usuarios.Find(u => u.Correo == emailNormalized).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+    public async Task<UsuarioDoc?> GetUsuarioByEmailAsync(string emailNormalized, CancellationToken ct)
+    {
+        var correoNorm = emailNormalized.Trim().ToLowerInvariant();
+        var raw = await _mongo.RawCollection("usuarios")
+            .Find(Builders<BsonDocument>.Filter.Eq("correo", correoNorm))
+            .FirstOrDefaultAsync(ct)
+            .ConfigureAwait(false);
 
-    public async Task<UsuarioDoc?> GetUsuarioByIdAsync(Guid id, CancellationToken ct) =>
-        await Usuarios.Find(u => u.Id == id).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        if (raw is null)
+        {
+            var ciRegex = new BsonRegularExpression($"^{Regex.Escape(correoNorm)}$", "i");
+            raw = await _mongo.RawCollection("usuarios")
+                .Find(Builders<BsonDocument>.Filter.Regex("correo", ciRegex))
+                .FirstOrDefaultAsync(ct)
+                .ConfigureAwait(false);
+        }
+
+        return raw is null ? null : DeserializeUsuarioCompatible(raw, _logger);
+    }
+
+    public async Task<UsuarioDoc?> GetUsuarioByIdAsync(Guid id, CancellationToken ct)
+    {
+        var raw = await _mongo.RawCollection("usuarios")
+            .Find(Builders<BsonDocument>.Filter.Eq("_id", new BsonBinaryData(id, GuidRepresentation.Standard)))
+            .FirstOrDefaultAsync(ct)
+            .ConfigureAwait(false);
+
+        if (raw is null)
+        {
+            raw = await _mongo.RawCollection("usuarios")
+                .Find(Builders<BsonDocument>.Filter.Eq("_id", id.ToString()))
+                .FirstOrDefaultAsync(ct)
+                .ConfigureAwait(false);
+        }
+
+        return raw is null ? null : DeserializeUsuarioCompatible(raw, _logger);
+    }
 
     public async Task<bool> ExistsUsuarioByEmailAsync(string emailNormalized, Guid? excludeId, CancellationToken ct)
     {
-        var filter = excludeId.HasValue
-            ? Builders<UsuarioDoc>.Filter.And(
-                Builders<UsuarioDoc>.Filter.Eq(u => u.Correo, emailNormalized),
-                Builders<UsuarioDoc>.Filter.Ne(u => u.Id, excludeId.Value))
-            : Builders<UsuarioDoc>.Filter.Eq(u => u.Correo, emailNormalized);
-        return await Usuarios.Find(filter).AnyAsync(ct).ConfigureAwait(false);
+        var correoNorm = emailNormalized.Trim().ToLowerInvariant();
+        var ciRegex = new BsonRegularExpression($"^{Regex.Escape(correoNorm)}$", "i");
+        var emailFilter = Builders<BsonDocument>.Filter.Or(
+            Builders<BsonDocument>.Filter.Eq("correo", correoNorm),
+            Builders<BsonDocument>.Filter.Regex("correo", ciRegex));
+
+        if (!excludeId.HasValue)
+        {
+            return await _mongo.RawCollection("usuarios").Find(emailFilter).AnyAsync(ct).ConfigureAwait(false);
+        }
+
+        var notIdFilter = Builders<BsonDocument>.Filter.And(
+            Builders<BsonDocument>.Filter.Ne("_id", new BsonBinaryData(excludeId.Value, GuidRepresentation.Standard)),
+            Builders<BsonDocument>.Filter.Ne("_id", excludeId.Value.ToString()));
+        return await _mongo.RawCollection("usuarios")
+            .Find(Builders<BsonDocument>.Filter.And(emailFilter, notIdFilter))
+            .AnyAsync(ct)
+            .ConfigureAwait(false);
     }
 
     public async Task<(IReadOnlyList<UsuarioDoc> Items, int Total)> ListUsuariosAdminAsync(
@@ -272,14 +395,64 @@ internal sealed partial class MongoBusTrackStore : IBusTrackNoSqlStore, IDisposa
         return (items, total);
     }
 
-    public Task CreateUsuarioAsync(UsuarioDoc usuario, CancellationToken ct) =>
-        Usuarios.InsertOneAsync(usuario, cancellationToken: ct);
+    public async Task CreateUsuarioAsync(UsuarioDoc usuario, CancellationToken ct)
+    {
+        try
+        {
+            await Usuarios.InsertOneAsync(usuario, cancellationToken: ct).ConfigureAwait(false);
+        }
+        catch (MongoWriteException ex) when (ex.WriteError?.Category == ServerErrorCategory.DuplicateKey)
+        {
+            throw new ConflictException("El correo electrónico ya se encuentra registrado.", ex);
+        }
+    }
 
-    public Task UpdateUsuarioAsync(UsuarioDoc usuario, CancellationToken ct) =>
-        Usuarios.ReplaceOneAsync(u => u.Id == usuario.Id, usuario, new ReplaceOptions { IsUpsert = true }, ct);
+    public async Task UpdateUsuarioAsync(UsuarioDoc usuario, CancellationToken ct)
+    {
+        var idResult = await Usuarios.ReplaceOneAsync(
+            u => u.Id == usuario.Id,
+            usuario,
+            new ReplaceOptions { IsUpsert = false },
+            ct).ConfigureAwait(false);
 
-    public async Task<RefreshTokenDoc?> GetRefreshTokenByHashAsync(string tokenHash, CancellationToken ct) =>
-        await RefreshTokens.Find(t => t.TokenHash == tokenHash).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+        if (idResult.MatchedCount > 0)
+        {
+            return;
+        }
+
+        // Respaldo para documentos heredados cuyo _id no es UUID estándar (p. ej. ObjectId o string).
+        var correoNorm = usuario.Correo.Trim().ToLowerInvariant();
+        var update = Builders<BsonDocument>.Update
+            .Set("nombreCompleto", usuario.NombreCompleto)
+            .Set("correo", correoNorm)
+            .Set("passwordHash", usuario.PasswordHash)
+            .Set("rolNombre", string.IsNullOrWhiteSpace(usuario.RolNombre) ? "Usuario" : usuario.RolNombre)
+            .Set("activo", usuario.Activo)
+            .Set("correoVerificado", usuario.CorreoVerificado)
+            .Set("fechaVerificacionCorreo", usuario.FechaVerificacionCorreo)
+            .Set("consentimientoSensores", usuario.ConsentimientoSensores)
+            .Set("fechaAvisoPrivacidad", usuario.FechaAvisoPrivacidad)
+            .Set("fechaActualizacion", usuario.FechaActualizacion)
+            .Set("ultimoAcceso", usuario.UltimoAcceso);
+
+        var correoResult = await _mongo.RawCollection("usuarios")
+            .UpdateOneAsync(Builders<BsonDocument>.Filter.Eq("correo", correoNorm), update, cancellationToken: ct)
+            .ConfigureAwait(false);
+
+        if (correoResult.MatchedCount == 0)
+        {
+            await Usuarios.InsertOneAsync(usuario, cancellationToken: ct).ConfigureAwait(false);
+        }
+    }
+
+    public async Task<RefreshTokenDoc?> GetRefreshTokenByHashAsync(string tokenHash, CancellationToken ct)
+    {
+        var raw = await _mongo.RawCollection("refresh_tokens")
+            .Find(Builders<BsonDocument>.Filter.Eq("tokenHash", tokenHash))
+            .FirstOrDefaultAsync(ct)
+            .ConfigureAwait(false);
+        return raw is null ? null : DeserializeSingleCompatible<RefreshTokenDoc>(raw, "refresh_tokens", _logger);
+    }
 
     public Task CreateRefreshTokenAsync(RefreshTokenDoc token, CancellationToken ct) =>
         RefreshTokens.InsertOneAsync(token, cancellationToken: ct);
@@ -334,8 +507,14 @@ internal sealed partial class MongoBusTrackStore : IBusTrackNoSqlStore, IDisposa
     public Task UpdateVerificationTokenAsync(TokenVerificacionCorreoDoc token, CancellationToken ct) =>
         VerificationTokens.ReplaceOneAsync(t => t.Id == token.Id, token, new ReplaceOptions { IsUpsert = true }, ct);
 
-    public async Task<BloqueoLoginDoc?> GetLoginLockAsync(string key, CancellationToken ct) =>
-        await Locks.Find(b => b.NombreUsuario == key).FirstOrDefaultAsync(ct).ConfigureAwait(false);
+    public async Task<BloqueoLoginDoc?> GetLoginLockAsync(string key, CancellationToken ct)
+    {
+        var raw = await _mongo.RawCollection("seg_bloqueo")
+            .Find(Builders<BsonDocument>.Filter.Eq("_id", key))
+            .FirstOrDefaultAsync(ct)
+            .ConfigureAwait(false);
+        return raw is null ? null : DeserializeSingleCompatible<BloqueoLoginDoc>(raw, "seg_bloqueo", _logger);
+    }
 
     public Task UpsertLoginLockAsync(BloqueoLoginDoc doc, CancellationToken ct) =>
         Locks.ReplaceOneAsync(b => b.NombreUsuario == doc.NombreUsuario, doc, new ReplaceOptions { IsUpsert = true }, ct);

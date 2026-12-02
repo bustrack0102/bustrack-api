@@ -1,4 +1,4 @@
-﻿using ApiSDD.Data;
+using ApiSDD.Data;
 using ApiSDD.Data.NoSql;
 using FluentAssertions;
 using MongoDB.Bson;
@@ -56,6 +56,46 @@ public sealed class MongoDbContextDatabaseResolutionTests
 
         items.Should().ContainSingle();
         items[0].Id.Should().Be("PAR-TULA-01");
+    }
+
+    [Fact]
+    public void DeserializeUsuarioCompatibleToleraObjectIdYRolFaltante()
+    {
+        MongoDbContext.EnsureBsonConventionsRegistered();
+
+        var legacyUser = new BsonDocument
+        {
+            { "_id", ObjectId.GenerateNewId() },
+            { "nombreCompleto", "Usuario Legacy" },
+            { "correo", "legacy@uttt.edu.mx" },
+            { "passwordHash", "$argon2id$v=19$m=65536,t=3,p=4$salt$hash" },
+            { "activo", true },
+            { "correoVerificado", false }
+        };
+
+        var user = MongoBusTrackStore.DeserializeUsuarioCompatible(legacyUser);
+
+        user.Should().NotBeNull();
+        user.Id.Should().NotBe(Guid.Empty);
+        user.Correo.Should().Be("legacy@uttt.edu.mx");
+        user.RolNombre.Should().Be("Usuario");
+        user.Activo.Should().BeTrue();
+        user.CorreoVerificado.Should().BeFalse();
+    }
+
+    [Fact]
+    public void DeserializeSingleCompatibleRetornaNullAnteDocumentoCorrupto()
+    {
+        MongoDbContext.EnsureBsonConventionsRegistered();
+
+        var corruptToken = new BsonDocument
+        {
+            { "_id", ObjectId.GenerateNewId() },
+            { "tokenHash", "abc" }
+        };
+
+        var token = MongoBusTrackStore.DeserializeSingleCompatible<RefreshTokenDoc>(corruptToken, "refresh_tokens");
+        token.Should().BeNull();
     }
 }
 

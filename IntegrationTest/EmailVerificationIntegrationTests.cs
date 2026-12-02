@@ -214,4 +214,74 @@ public sealed class EmailVerificationIntegrationTests : IClassFixture<ApiFactory
             new { correo = "usuario@uttt.edu.mx" }).ConfigureAwait(true);
         resendPostResp.StatusCode.Should().Be(HttpStatusCode.NotFound);
     }
+
+    [Fact]
+    public async Task RegistroRechazaDuplicadosCon409YCamposInvalidosCon400()
+    {
+        using var client = _factory.CreateClient();
+        var email = $"duplicado.{Guid.NewGuid():N}@uttt.edu.mx";
+
+        var firstResp = await client.PostAsJsonAsync(new Uri("/api/v1/auth/registro", UriKind.Relative), new
+        {
+            nombreCompleto = "Usuario Uno",
+            correo = email,
+            password = "PasswordSegura123!",
+            confirmacionPassword = "PasswordSegura123!",
+            aceptaAvisoPrivacidad = true,
+        }).ConfigureAwait(true);
+        firstResp.StatusCode.Should().Be(HttpStatusCode.Created);
+
+        var dupResp = await client.PostAsJsonAsync(new Uri("/api/v1/auth/registro", UriKind.Relative), new
+        {
+            nombreCompleto = "Usuario Dos",
+            correo = email.ToUpperInvariant(),
+            password = "PasswordSegura123!",
+            confirmacionPassword = "PasswordSegura123!",
+            aceptaAvisoPrivacidad = true,
+        }).ConfigureAwait(true);
+        dupResp.StatusCode.Should().Be(HttpStatusCode.Conflict);
+
+        var invalidResp = await client.PostAsJsonAsync(new Uri("/api/v1/auth/registro", UriKind.Relative), new
+        {
+            nombreCompleto = "Usuario Invalido",
+            correo = "correo-invalido",
+            password = "PasswordSegura123!",
+            confirmacionPassword = "OtraPassword123!",
+            aceptaAvisoPrivacidad = true,
+        }).ConfigureAwait(true);
+        invalidResp.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+    }
+
+    [Fact]
+    public async Task LoginToleraUsuarioExistenteSinRolNombreExplicito()
+    {
+        using var client = _factory.CreateClient();
+        var store = _factory.Services.GetRequiredService<IBusTrackNoSqlStore>();
+        var hasher = _factory.Services.GetRequiredService<IPasswordHasher>();
+        var email = $"sinrol.{Guid.NewGuid():N}@uttt.edu.mx";
+        const string password = "PasswordSegura123!";
+
+        await store.CreateUsuarioAsync(new UsuarioDoc
+        {
+            Id = Guid.NewGuid(),
+            NombreCompleto = "Usuario Sin Rol",
+            Correo = email,
+            PasswordHash = hasher.Hash(password),
+            RolNombre = string.Empty,
+            Activo = true,
+            CorreoVerificado = false,
+            FechaCreacion = DateTime.UtcNow,
+        }, CancellationToken.None).ConfigureAwait(true);
+
+        var loginResp = await client.PostAsJsonAsync(new Uri("/api/v1/auth/login", UriKind.Relative), new
+        {
+            correo = email,
+            password,
+        }).ConfigureAwait(true);
+
+        loginResp.StatusCode.Should().Be(HttpStatusCode.OK);
+        using var loginDoc = JsonDocument.Parse(await loginResp.Content.ReadAsStringAsync().ConfigureAwait(true));
+        loginDoc.RootElement.GetProperty("accessToken").GetString().Should().NotBeNullOrWhiteSpace();
+        loginDoc.RootElement.GetProperty("usuario").GetProperty("rol").GetString().Should().Be("Usuario");
+    }
 }

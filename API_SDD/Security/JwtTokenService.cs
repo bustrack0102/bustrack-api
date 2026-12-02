@@ -1,6 +1,7 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
+using ApiSDD.Common;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 
@@ -32,17 +33,20 @@ internal sealed class JwtTokenService : IJwtTokenService
         ArgumentException.ThrowIfNullOrEmpty(userId);
         ArgumentException.ThrowIfNullOrEmpty(role);
         var current = _options.CurrentValue;
-        if (Encoding.UTF8.GetByteCount(current.Key) < 32)
+        var cleanKey = ConfigurationSanitizer.CleanSecret(current.Key);
+        if (Encoding.UTF8.GetByteCount(cleanKey) < 32)
         {
             throw new InvalidOperationException("Jwt:Key must decode to at least 32 bytes.");
         }
 
-        if (string.IsNullOrWhiteSpace(current.Issuer))
+        var issuer = current.Issuer?.Trim();
+        if (string.IsNullOrWhiteSpace(issuer))
         {
             throw new InvalidOperationException("Jwt:Issuer is required.");
         }
 
-        if (string.IsNullOrWhiteSpace(current.Audience))
+        var audience = current.Audience?.Trim();
+        if (string.IsNullOrWhiteSpace(audience))
         {
             throw new InvalidOperationException("Jwt:Audience is required.");
         }
@@ -50,11 +54,11 @@ internal sealed class JwtTokenService : IJwtTokenService
         var minutes = JwtOptions.ResolveAccessTokenMinutes(current.AccessTokenMinutes);
         var now = _time.GetUtcNow().UtcDateTime;
         var expires = now.AddMinutes(minutes);
-        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(current.Key));
+        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(cleanKey));
         var descriptor = new SecurityTokenDescriptor
         {
-            Issuer = current.Issuer,
-            Audience = current.Audience,
+            Issuer = issuer,
+            Audience = audience,
             NotBefore = now,
             IssuedAt = now,
             Expires = expires,

@@ -29,9 +29,21 @@ public sealed class HorariosController : ControllerBase
     public async Task<IActionResult> List(
         [FromQuery] Guid? rutaId = null,
         [FromQuery] string? diaSemana = null,
+        [FromQuery] int? pagina = null,
+        [FromQuery] int? tamanoPagina = null,
         CancellationToken cancellationToken = default)
     {
         var result = await _catalog.ListHorariosAsync(rutaId, diaSemana, cancellationToken).ConfigureAwait(false);
+        Response.Headers.Append("Cache-Control", "public, max-age=120");
+
+        if (pagina.HasValue || tamanoPagina.HasValue)
+        {
+            var page = Math.Max(1, pagina ?? 1);
+            var pageSize = Math.Clamp(tamanoPagina ?? 100, 1, 500);
+            Response.Headers.Append("X-Total-Count", result.Count.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            return Ok(result.Skip((page - 1) * pageSize).Take(pageSize).ToList());
+        }
+
         return Ok(result);
     }
 

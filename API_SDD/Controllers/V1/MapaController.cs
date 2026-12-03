@@ -1,3 +1,4 @@
+using System.Globalization;
 using ApiSDD.Services.NoSql;
 using Asp.Versioning;
 using Microsoft.AspNetCore.Authorization;
@@ -30,6 +31,7 @@ public sealed class MapaController : ControllerBase
         [FromQuery] double? minLng = null,
         [FromQuery] double? maxLat = null,
         [FromQuery] double? maxLng = null,
+        [FromQuery] string? bbox = null,
         [FromQuery] bool? incluirParadas = null,
         [FromQuery] bool? incluirDestinos = null,
         [FromQuery] string? categoriaDestino = null,
@@ -39,6 +41,25 @@ public sealed class MapaController : ControllerBase
         [FromQuery] string? tipo = null,
         CancellationToken cancellationToken = default)
     {
+        if (!string.IsNullOrWhiteSpace(bbox)
+            && !minLat.HasValue && !minLng.HasValue && !maxLat.HasValue && !maxLng.HasValue)
+        {
+            var parts = bbox.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            if (parts.Length != 4
+                || !double.TryParse(parts[0], NumberStyles.Float, CultureInfo.InvariantCulture, out var bMinLng)
+                || !double.TryParse(parts[1], NumberStyles.Float, CultureInfo.InvariantCulture, out var bMinLat)
+                || !double.TryParse(parts[2], NumberStyles.Float, CultureInfo.InvariantCulture, out var bMaxLng)
+                || !double.TryParse(parts[3], NumberStyles.Float, CultureInfo.InvariantCulture, out var bMaxLat))
+            {
+                return BadRequest(new { error = "Formato de bbox inválido. Use minLng,minLat,maxLng,maxLat.", status = 400 });
+            }
+
+            minLng = bMinLng;
+            minLat = bMinLat;
+            maxLng = bMaxLng;
+            maxLat = bMaxLat;
+        }
+
         var result = await _catalog.GetElementosMapaAsync(
             minLat, minLng, maxLat, maxLng, incluirParadas, incluirDestinos, categoriaDestino,
             lat, lon, radioKm, tipo, cancellationToken)

@@ -61,17 +61,25 @@ public sealed class ParadasController : ControllerBase
         return Ok(result);
     }
 
-    // GET /api/v1/paradas/cercanas?lat=20.05&lon=-99.34&radioKm=5
+    // GET /api/v1/paradas/cercanas?lat=20.05&lon=-99.34&radioKm=5 (acepta lon o lng)
     [HttpGet("cercanas")]
     [AllowAnonymous]
     [EnableRateLimiting("Global")]
     public async Task<IActionResult> GetCercanas(
         [FromQuery] double lat,
-        [FromQuery] double lon,
+        [FromQuery] double? lon = null,
+        [FromQuery] double? lng = null,
         [FromQuery] double radioKm = 10.0,
         CancellationToken cancellationToken = default)
     {
-        var result = await _catalog.GetParadasCercanasAsync(lat, lon, radioKm, cancellationToken).ConfigureAwait(false);
+        var effectiveLon = lon ?? lng;
+        if (!effectiveLon.HasValue)
+        {
+            return BadRequest(new { error = "El parámetro lon (o lng) es obligatorio.", status = 400 });
+        }
+
+        var result = await _catalog.GetParadasCercanasAsync(lat, effectiveLon.Value, radioKm, cancellationToken)
+            .ConfigureAwait(false);
         return Ok(result);
     }
 

@@ -503,22 +503,91 @@ internal sealed partial class IntelligenceService : IIntelligenceService
             "Retroalimentación registrada para mejora continua.");
     }
 
-    private static List<RutaDoc> SelectCandidateRoutes(List<RutaDoc> allRoutes, RecomendacionRequest req)
+    private static readonly HashSet<string> SearchStopWords = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "que", "cual", "cuales", "para", "por", "con", "sin", "del", "las", "los",
+        "una", "uno", "unos", "unas", "como", "donde", "hacia", "desde", "salen",
+        "sale", "ruta", "rutas", "llegar", "mas", "menos", "mejor", "quiero",
+        "necesito", "tengo", "hay", "esta", "este", "tiempo", "costo", "rapido",
+        "barato", "recomiendas", "recomiendame", "disponible", "disponibles",
+    };
+
+    private static readonly char[] QuerySeparators =
+        [' ', ',', '.', ';', ':', '?', '¿', '!', '¡', '/', '-', '(', ')', '"', '\''];
+
+    internal static List<RutaDoc> SelectCandidateRoutes(List<RutaDoc> allRoutes, RecomendacionRequest req)
     {
         if (allRoutes.Count == 0)
         {
             throw new RequestValidationException("No hay rutas activas en el catálogo para generar recomendaciones.");
         }
 
-        var matches = allRoutes.Where(r =>
-            (!string.IsNullOrWhiteSpace(req.Origen) && (r.Nombre.Contains(req.Origen, StringComparison.OrdinalIgnoreCase)
-                                                         || r.ParadaOrigen.Contains(req.Origen, StringComparison.OrdinalIgnoreCase)
-                                                         || r.Municipio.Contains(req.Origen, StringComparison.OrdinalIgnoreCase)))
-            || (!string.IsNullOrWhiteSpace(req.Destino) && (r.Nombre.Contains(req.Destino, StringComparison.OrdinalIgnoreCase)
-                                                            || r.ParadaDestino.Contains(req.Destino, StringComparison.OrdinalIgnoreCase)))).ToList();
+        var explicitTerms = new List<string>(2);
+        if (!string.IsNullOrWhiteSpace(req.Origen))
+        {
+            explicitTerms.Add(req.Origen.Trim());
+        }
 
-        return (matches.Count > 0 ? matches : allRoutes).Take(5).ToList();
+        if (!string.IsNullOrWhiteSpace(req.Destino))
+        {
+            explicitTerms.Add(req.Destino.Trim());
+        }
+
+        var freeTerms = ExtractFreeQueryTerms(req.PreguntaLibre);
+        if (explicitTerms.Count == 0 && freeTerms.Count == 0)
+        {
+            return allRoutes.Take(5).ToList();
+        }
+
+        var scored = allRoutes
+            .Select(r => new
+            {
+                Route = r,
+                Score = ScoreRouteMatch(r, explicitTerms, freeTerms),
+                Complete = r.TarifaBaseMxn > 0 && r.DuracionEstimadaMin > 0 ? 1 : 0,
+            })
+            .ToList();
+
+        var matched = scored
+            .Where(x => x.Score > 0)
+            .OrderByDescending(x => x.Score)
+            .ThenByDescending(x => x.Complete)
+            .Take(5)
+            .Select(x => x.Route)
+            .ToList();
+
+        return matched.Count > 0
+            ? matched
+            : scored.OrderByDescending(x => x.Complete).Take(5).Select(x => x.Route).ToList();
     }
+
+    private static List<string> ExtractFreeQueryTerms(string? preguntaLibre)
+    {
+        if (string.IsNullOrWhiteSpace(preguntaLibre))
+        {
+            return [];
+        }
+
+        return preguntaLibre
+            .Split(QuerySeparators, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Where(t => t.Length >= 3 && !SearchStopWords.Contains(t))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .ToList();
+    }
+
+    private static int ScoreRouteMatch(
+        RutaDoc route,
+        IReadOnlyList<string> explicitTerms,
+        IReadOnlyList<string> freeTerms) =>
+        (explicitTerms.Count(term => RouteContainsTerm(route, term)) * 2)
+        + freeTerms.Count(term => RouteContainsTerm(route, term));
+
+    private static bool RouteContainsTerm(RutaDoc route, string term) =>
+        route.Nombre.Contains(term, StringComparison.OrdinalIgnoreCase)
+        || route.ParadaOrigen.Contains(term, StringComparison.OrdinalIgnoreCase)
+        || route.ParadaDestino.Contains(term, StringComparison.OrdinalIgnoreCase)
+        || route.Municipio.Contains(term, StringComparison.OrdinalIgnoreCase)
+        || route.Paradas.Any(p => p.Nombre.Contains(term, StringComparison.OrdinalIgnoreCase));
 
     private static string NormalizePriority(string? preferencia) =>
         (preferencia ?? "equilibrado").Trim().ToUpperInvariant() switch

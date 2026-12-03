@@ -123,6 +123,8 @@ jobs:
                 Jwt__Key=secretref:jwt-key \
                 InternalService__Key=secretref:internal-key \
                 EnableOpenApi=true \
+                Services__GenAiBaseUrl=https://bustrack-genai.wonderfulpebble-cdcb3396.northcentralus.azurecontainerapps.io/ \
+                Services__MlBaseUrl=https://bustrack-ml.wonderfulpebble-cdcb3396.northcentralus.azurecontainerapps.io/ \
                 EnableHttpsRedirection=false -o none
             FQDN=$(az containerapp show -g rg-bustrack-ncus -n bustrack-api --query "properties.configuration.ingress.fqdn" -o tsv)
             echo "API_URL=https://${FQDN}" >> $GITHUB_ENV

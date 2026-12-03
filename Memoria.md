@@ -292,3 +292,10 @@ Expone REST a Flutter y Angular; consume ML/GenAI por HTTP interno y es la fuent
     - `IntegrationTest/ContractAlignmentIntegrationTests.cs`: Pruebas de integración para `paradas/cercanas` (`lon`/`lng`), `mapa/elementos` (`bbox`) y `horarios` paginado.
   - **Relación con `bustrack-mobile-main`:** Alineados `getDestinos()`, `getParadasCercanas()`, `getMapaElementos()`, `RecomendacionRequest`/`RecomendacionResponse`, retirada constante obsoleta `ApiConfig.mlClasificarPatron` y agregadas pruebas en `test/contract_alignment_test.dart`.
   - **Verificación:** `dotnet build API_SDD.slnx -c Release --no-restore -m:1 --disable-build-servers` aprobado (0 errores, 0 advertencias); `scripts/check_sdd.ps1` (`SDD-OK`) y `scripts/critic-guardrails.ps1` (`PASS`). Pendiente ejecución de `dotnet test`, `flutter analyze`, `flutter test` y validación en vivo tras despliegue.
+
+- **2026-12-03 (Corrección `/rutas/buscar` con un solo criterio y tokens FCM inválidos):**
+  - **Causa raíz del HTTP 500:** En `TransportCatalogService.ComputeNextDeparture`, la expansión de horarios por frecuencia usaba `TimeOnly.AddMinutes` dentro de `for (t = start; t <= end; ...)`. `TimeOnly` da la vuelta a medianoche, por lo que el bucle nunca terminaba y agotaba memoria en rutas con horarios amplios (Metrobús/RTP). Se añadió corte de seguridad (máximo 24 h de salidas por horario) y tolerancia a `SalidasFijas` nulo.
+  - **Validación de entrada:** `RutasController.Buscar` responde `422` con mensaje claro cuando no hay ningún criterio (`paradaOrigenId`, `paradaDestinoId`, `destinoTuristicoId`, `origen`, `destino`, `empresaId`, `medioTransporteId`), evitando búsquedas sin filtro.
+  - **Tokens FCM inválidos:** `PushNotificationService` elimina el dispositivo cuando FCM responde `UNREGISTERED` o `INVALID_ARGUMENT`.
+  - **Pruebas:** `UnitTest/Transport/SearchRutasTests.cs` cubre origen solo, destino solo, ambos, empresa, sin criterios (422) y un solo criterio (200). La ejecución local de `dotnet test` sigue bloqueada por WDAC (`0x800711C7`).
+  - **Verificación:** `dotnet build API_SDD.slnx -c Release` (0 errores, 0 advertencias).

@@ -1,3 +1,4 @@
+using ApiSDD.Common;
 using ApiSDD.Dtos.Operational;
 using ApiSDD.Services.NoSql;
 using Asp.Versioning;
@@ -65,6 +66,21 @@ public sealed class RutasController : ControllerBase
         [FromQuery] string? destino = null,
         CancellationToken cancellationToken = default)
     {
+        var tieneCriterio =
+            !string.IsNullOrWhiteSpace(paradaOrigenId)
+            || !string.IsNullOrWhiteSpace(paradaDestinoId)
+            || !string.IsNullOrWhiteSpace(destinoTuristicoId)
+            || !string.IsNullOrWhiteSpace(origen)
+            || !string.IsNullOrWhiteSpace(destino)
+            || empresaId.HasValue
+            || medioTransporteId.HasValue;
+
+        if (!tieneCriterio)
+        {
+            throw new RequestValidationException(
+                "Indica al menos un criterio de búsqueda: paradaOrigenId, paradaDestinoId, destinoTuristicoId, origen, destino, empresaId o medioTransporteId.");
+        }
+
         var result = await _catalog.SearchRutasAsync(
             paradaOrigenId, paradaDestinoId, destinoTuristicoId, empresaId, medioTransporteId,
             tarifaMaxima, diaOperacion, horaSalida, ordenarPor, origen, destino, cancellationToken)

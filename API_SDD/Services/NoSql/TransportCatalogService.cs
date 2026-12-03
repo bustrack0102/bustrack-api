@@ -897,7 +897,7 @@ internal sealed partial class TransportCatalogService : ITransportCatalogService
             localNow = parsed;
         }
 
-        var salidas = horario.SalidasFijas
+        var salidas = (horario.SalidasFijas ?? [])
             .Select(s => TimeOnly.TryParseExact(s, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var t) ? (TimeOnly?)t : null)
             .Where(t => t.HasValue)
             .Select(t => t!.Value)
@@ -1383,7 +1383,7 @@ internal sealed partial class TransportCatalogService : ITransportCatalogService
 
         var routeSchedules = horarios.Where(h => h.Activo && h.RutaId == ruta.Id).ToList();
         var departures = routeSchedules
-            .SelectMany(h => h.SalidasFijas)
+            .SelectMany(h => h.SalidasFijas ?? [])
             .Select(s => TimeOnly.TryParseExact(s, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var t) ? (TimeOnly?)t : null)
             .Where(t => t.HasValue)
             .Select(t => t!.Value)
@@ -1401,9 +1401,24 @@ internal sealed partial class TransportCatalogService : ITransportCatalogService
                     continue;
                 }
 
-                for (var t = start; t <= end; t = t.AddMinutes(schedule.FrecuenciaMin))
+                // Expansión por frecuencia con corte de seguridad: TimeOnly.AddMinutes
+                // da la vuelta a medianoche, así que sin este corte la condición
+                // t <= end nunca deja de cumplirse y el bucle agota la memoria
+                // (500 en /rutas/buscar para rutas con horario amplio).
+                var current = start;
+                var generated = 0;
+                var maxDeparturesPerSchedule = (24 * 60) + 1;
+                while (current <= end && generated < maxDeparturesPerSchedule)
                 {
-                    departures.Add(t);
+                    departures.Add(current);
+                    generated++;
+                    var candidate = current.AddMinutes(schedule.FrecuenciaMin);
+                    if (candidate <= current)
+                    {
+                        break;
+                    }
+
+                    current = candidate;
                 }
             }
         }

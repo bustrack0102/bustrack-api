@@ -182,6 +182,18 @@ internal sealed class PushNotificationService : IPushNotificationService
                 {
                     delivered++;
                 }
+                else if ((int)resp.StatusCode is 400 or 404)
+                {
+                    // Token FCM inválido o no registrado: se elimina para no
+                    // reintentar indefinidamente contra un dispositivo muerto.
+                    var body = await resp.Content.ReadAsStringAsync(ct).ConfigureAwait(false);
+                    if (body.Contains("UNREGISTERED", StringComparison.OrdinalIgnoreCase)
+                        || body.Contains("INVALID_ARGUMENT", StringComparison.OrdinalIgnoreCase))
+                    {
+                        await _store.DeleteDispositivoFcmAsync(device.Id, device.UsuarioId, ct)
+                            .ConfigureAwait(false);
+                    }
+                }
             }
 
             LogPushDispatch(_logger, "FcmHttpV1", delivered, null);

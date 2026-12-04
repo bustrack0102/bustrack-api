@@ -195,6 +195,39 @@ public sealed class OperationalEndpointsIntegrationTests : IClassFixture<ApiFact
 
         var fDelete = await client.DeleteAsync(new Uri($"/api/v1/admin/fuentes-datos/{fuenteId}", UriKind.Relative)).ConfigureAwait(true);
         fDelete.StatusCode.Should().Be(HttpStatusCode.NoContent);
+
+        // Panel Admin extendido: auditoría, salud de servicios, configuración y gestión de usuarios
+        var audResp = await client.GetAsync(new Uri("/api/v1/admin/auditoria", UriKind.Relative)).ConfigureAwait(true);
+        audResp.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var saludResp = await client.GetAsync(new Uri("/api/v1/admin/salud-servicios", UriKind.Relative)).ConfigureAwait(true);
+        saludResp.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var cfgGet = await client.GetAsync(new Uri("/api/v1/admin/configuracion", UriKind.Relative)).ConfigureAwait(true);
+        cfgGet.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var cfgPut = await client.PutAsJsonAsync(new Uri("/api/v1/admin/configuracion", UriKind.Relative), new
+        {
+            analiticaConsentimiento = true,
+            modoMantenimiento = false,
+            retencionAuditoriaDias = 45,
+            idiomaPanel = "es-MX",
+            intervaloSondaSegundos = 60,
+        }).ConfigureAwait(true);
+        cfgPut.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        // Crear usuario temporal y probar inhabilitar + eliminar desde admin
+        var (_, tempEmail) = await RegisterPassengerAsync(_factory.CreateClient()).ConfigureAwait(true);
+        var listUsers = await client.GetAsync(new Uri($"/api/v1/usuarios?q={Uri.EscapeDataString(tempEmail)}", UriKind.Relative)).ConfigureAwait(true);
+        listUsers.StatusCode.Should().Be(HttpStatusCode.OK);
+        using var usersDoc = JsonDocument.Parse(await listUsers.Content.ReadAsStringAsync().ConfigureAwait(true));
+        var targetId = usersDoc.RootElement.GetProperty("items")[0].GetProperty("id").GetGuid();
+
+        var disableResp = await client.PatchAsJsonAsync(new Uri($"/api/v1/usuarios/{targetId}/estado", UriKind.Relative), new { activo = false }).ConfigureAwait(true);
+        disableResp.StatusCode.Should().Be(HttpStatusCode.OK);
+
+        var deleteResp = await client.DeleteAsync(new Uri($"/api/v1/usuarios/{targetId}", UriKind.Relative)).ConfigureAwait(true);
+        deleteResp.StatusCode.Should().Be(HttpStatusCode.OK);
     }
 
     private static async Task<(string Token, string Email)> RegisterPassengerAsync(HttpClient client)

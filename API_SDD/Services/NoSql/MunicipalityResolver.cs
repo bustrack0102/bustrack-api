@@ -18,6 +18,7 @@ internal static class MunicipalityResolver
         ("actopan", "Actopan, Hgo."),
         ("pachuca", "Pachuca de Soto, Hgo."),
         ("tuzobus", "Pachuca de Soto, Hgo."),
+        ("tuzobús", "Pachuca de Soto, Hgo."),
         ("atitalaquia", "Atitalaquia, Hgo."),
         ("atotonilco", "Atotonilco de Tula, Hgo."),
         ("cuautitl", "Cuautitlán Izcalli, EdoMéx"),

@@ -86,4 +86,30 @@ public sealed class UsuariosController : ControllerBase
 
         return Ok(result);
     }
+
+    // EP-AU-11: Inhabilitar o habilitar usuario desde panel de administración
+    [HttpPatch("{id:guid}/estado")]
+    [Authorize(Policy = "AdminPolicy")]
+    [EnableRateLimiting("ConcurrentWrites")]
+    public async Task<ActionResult<UsuarioAdminItemDto>> SetEstado(
+        [FromRoute] Guid id,
+        [FromBody] UsuarioEstadoRequestDto dto,
+        CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(dto);
+        var result = await _perfilService.SetEstadoAdminAsync(User, id, dto.activo, cancellationToken).ConfigureAwait(false);
+        return Ok(result);
+    }
+
+    // EP-AU-12: Eliminar usuario desde panel de administración
+    [HttpDelete("{id:guid}")]
+    [Authorize(Policy = "AdminPolicy")]
+    [EnableRateLimiting("ConcurrentWrites")]
+    public async Task<ActionResult<MessageResponseDto>> DeleteByAdmin(
+        [FromRoute] Guid id,
+        CancellationToken cancellationToken)
+    {
+        var result = await _perfilService.DeleteAdminAsync(User, id, cancellationToken).ConfigureAwait(false);
+        return Ok(result);
+    }
 }

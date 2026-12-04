@@ -66,6 +66,7 @@ internal sealed partial class MongoBusTrackStore : IBusTrackNoSqlStore, IDisposa
     private IMongoCollection<FuenteDatoDoc> Fuentes => _mongo.GetCollection<FuenteDatoDoc>("fuentes_datos");
     private IMongoCollection<ImportacionDoc> Importaciones => _mongo.GetCollection<ImportacionDoc>("importaciones");
     private IMongoCollection<DispositivoFcmDoc> Dispositivos => _mongo.GetCollection<DispositivoFcmDoc>("dispositivos_fcm");
+    private IMongoCollection<AdminPanelConfigDoc> AdminConfigs => _mongo.GetCollection<AdminPanelConfigDoc>("admin_configuracion");
 
     public async Task EnsureRoleSeededAsync(CancellationToken ct)
     {
@@ -445,6 +446,12 @@ internal sealed partial class MongoBusTrackStore : IBusTrackNoSqlStore, IDisposa
         }
     }
 
+    public async Task<bool> DeleteUsuarioAsync(Guid id, CancellationToken ct)
+    {
+        var res = await Usuarios.DeleteOneAsync(u => u.Id == id, ct).ConfigureAwait(false);
+        return res.DeletedCount > 0;
+    }
+
     public async Task<RefreshTokenDoc?> GetRefreshTokenByHashAsync(string tokenHash, CancellationToken ct)
     {
         var raw = await _mongo.RawCollection("refresh_tokens")
@@ -452,6 +459,12 @@ internal sealed partial class MongoBusTrackStore : IBusTrackNoSqlStore, IDisposa
             .FirstOrDefaultAsync(ct)
             .ConfigureAwait(false);
         return raw is null ? null : DeserializeSingleCompatible<RefreshTokenDoc>(raw, "refresh_tokens", _logger);
+    }
+
+    public async Task<IReadOnlyList<RefreshTokenDoc>> ListRefreshTokensAsync(CancellationToken ct)
+    {
+        var items = await ListCompatibleAsync<RefreshTokenDoc>("refresh_tokens", null, ct).ConfigureAwait(false);
+        return items.OrderByDescending(t => t.FechaExpiracion).ToList();
     }
 
     public Task CreateRefreshTokenAsync(RefreshTokenDoc token, CancellationToken ct) =>
@@ -797,4 +810,10 @@ internal sealed partial class MongoBusTrackStore : IBusTrackNoSqlStore, IDisposa
         var res = await Dispositivos.DeleteOneAsync(d => d.Id == id && d.UsuarioId == usuarioId, ct).ConfigureAwait(false);
         return res.DeletedCount > 0;
     }
+
+    public async Task<AdminPanelConfigDoc?> GetAdminPanelConfigAsync(CancellationToken ct) =>
+        await AdminConfigs.Find(c => c.Id == "default").FirstOrDefaultAsync(ct).ConfigureAwait(false);
+
+    public Task UpsertAdminPanelConfigAsync(AdminPanelConfigDoc doc, CancellationToken ct) =>
+        AdminConfigs.ReplaceOneAsync(c => c.Id == doc.Id, doc, new ReplaceOptions { IsUpsert = true }, ct);
 }

@@ -210,7 +210,17 @@ internal sealed partial class TransportCatalogService : ITransportCatalogService
         }
 
         var filtered = rutas.OrderBy(r => r.Codigo, StringComparer.OrdinalIgnoreCase).ToList();
-        var items = filtered.Skip((p - 1) * s).Take(s).Select(MapRutaCatalogo).ToList();
+        var tarifas = await _store.ListTarifasAsync(null, ct).ConfigureAwait(false);
+        var minTariffByRuta = tarifas
+            .Where(t => t.Vigente && t.MontoMxn > 0)
+            .GroupBy(t => t.RutaId)
+            .ToDictionary(g => g.Key, g => g.Min(t => t.MontoMxn));
+
+        var items = filtered
+            .Skip((p - 1) * s)
+            .Take(s)
+            .Select(r => MapRutaCatalogo(r, minTariffByRuta.GetValueOrDefault(r.Id)))
+            .ToList();
         return new PagedRutasCatalogoResponse(filtered.Count, p, items);
     }
 
@@ -596,7 +606,11 @@ internal sealed partial class TransportCatalogService : ITransportCatalogService
         if (!string.IsNullOrWhiteSpace(municipio))
         {
             var m = Normalize(municipio);
-            paradas = paradas.Where(x => Normalize(x.Municipio).Contains(m, StringComparison.Ordinal));
+            paradas = paradas.Where(x => Normalize(MunicipalityResolver.Resolve(
+                x.Municipio,
+                x.Nombre,
+                x.Ubicacion.Latitud,
+                x.Ubicacion.Longitud)).Contains(m, StringComparison.Ordinal));
         }
 
         if (ruta is not null)
@@ -1075,7 +1089,7 @@ internal sealed partial class TransportCatalogService : ITransportCatalogService
     // ---------------------------------------------------------------------
     // Helpers de proyección
     // ---------------------------------------------------------------------
-    private RutaCatalogoItemDto MapRutaCatalogo(RutaDoc r) =>
+    private RutaCatalogoItemDto MapRutaCatalogo(RutaDoc r, decimal fallbackTariff = 0m) =>
         new(
             r.Id,
             r.Codigo,
@@ -1085,7 +1099,7 @@ internal sealed partial class TransportCatalogService : ITransportCatalogService
             r.ParadaOrigen,
             r.ParadaDestino,
             r.Paradas.Count,
-            r.TarifaBaseMxn,
+            r.TarifaBaseMxn > 0 ? r.TarifaBaseMxn : fallbackTariff,
             r.FechaActualizacion ?? _store.CatalogUpdatedAtUtc);
 
     private static RutaListItemDto MapRuta(RutaDoc r) =>
@@ -1112,7 +1126,7 @@ internal sealed partial class TransportCatalogService : ITransportCatalogService
             p.Codigo ?? p.Id,
             p.Nombre,
             p.Referencias,
-            p.Municipio,
+            MunicipalityResolver.Resolve(p.Municipio, p.Nombre, p.Ubicacion.Latitud, p.Ubicacion.Longitud),
             IsTerminal(p),
             p.Ubicacion.Latitud,
             p.Ubicacion.Longitud,
@@ -1124,7 +1138,7 @@ internal sealed partial class TransportCatalogService : ITransportCatalogService
             p.Codigo ?? p.Id,
             p.Nombre,
             p.Referencias,
-            p.Municipio,
+            MunicipalityResolver.Resolve(p.Municipio, p.Nombre, p.Ubicacion.Latitud, p.Ubicacion.Longitud),
             IsTerminal(p),
             p.Ubicacion.Latitud,
             p.Ubicacion.Longitud,

@@ -48,3 +48,5 @@ public sealed record PagedUsuariosAdminResponseDto(
     int totalPaginas,
     IReadOnlyList<UsuarioAdminItemDto> items
 );
+
+public sealed record UsuarioEstadoRequestDto(bool activo);

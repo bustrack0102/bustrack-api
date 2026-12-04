@@ -16,7 +16,9 @@ public interface IBusTrackNoSqlStore
         string? q, string? rol, bool? activo, int page, int pageSize, string? sortBy, string? dir, CancellationToken ct);
     Task CreateUsuarioAsync(UsuarioDoc usuario, CancellationToken ct);
     Task UpdateUsuarioAsync(UsuarioDoc usuario, CancellationToken ct);
+    Task<bool> DeleteUsuarioAsync(Guid id, CancellationToken ct);
     Task<RefreshTokenDoc?> GetRefreshTokenByHashAsync(string tokenHash, CancellationToken ct);
+    Task<IReadOnlyList<RefreshTokenDoc>> ListRefreshTokensAsync(CancellationToken ct);
     Task CreateRefreshTokenAsync(RefreshTokenDoc token, CancellationToken ct);
     Task UpdateRefreshTokenAsync(RefreshTokenDoc token, CancellationToken ct);
     Task RevokeAllRefreshTokensForUserAsync(Guid usuarioId, DateTime revokedAtUtc, CancellationToken ct);
@@ -96,4 +98,6 @@ public interface IBusTrackNoSqlStore
     Task UpsertDispositivoFcmAsync(DispositivoFcmDoc doc, CancellationToken ct);
     Task<IReadOnlyList<DispositivoFcmDoc>> ListDispositivosUsuarioAsync(Guid usuarioId, CancellationToken ct);
     Task<bool> DeleteDispositivoFcmAsync(string id, Guid usuarioId, CancellationToken ct);
+    Task<AdminPanelConfigDoc?> GetAdminPanelConfigAsync(CancellationToken ct);
+    Task UpsertAdminPanelConfigAsync(AdminPanelConfigDoc doc, CancellationToken ct);
 }

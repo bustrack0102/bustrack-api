@@ -27,4 +27,15 @@ public interface IUsuarioPerfilService
         string? ordenarPor,
         string? direccion,
         CancellationToken cancellationToken);
+
+    Task<UsuarioAdminItemDto> SetEstadoAdminAsync(
+        ClaimsPrincipal adminPrincipal,
+        Guid targetUsuarioId,
+        bool activo,
+        CancellationToken cancellationToken);
+
+    Task<MessageResponseDto> DeleteAdminAsync(
+        ClaimsPrincipal adminPrincipal,
+        Guid targetUsuarioId,
+        CancellationToken cancellationToken);
 }

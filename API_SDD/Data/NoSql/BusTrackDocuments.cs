@@ -720,3 +720,27 @@ public sealed class DispositivoFcmDoc
     [BsonElement("actualizadoEnUtc")]
     public DateTime ActualizadoEnUtc { get; set; }
 }
+
+public sealed class AdminPanelConfigDoc
+{
+    [BsonId]
+    public string Id { get; set; } = "default";
+
+    [BsonElement("analiticaConsentimiento")]
+    public bool AnaliticaConsentimiento { get; set; } = true;
+
+    [BsonElement("modoMantenimiento")]
+    public bool ModoMantenimiento { get; set; }
+
+    [BsonElement("retencionAuditoriaDias")]
+    public int RetencionAuditoriaDias { get; set; } = 30;
+
+    [BsonElement("idiomaPanel")]
+    public string IdiomaPanel { get; set; } = "es-MX";
+
+    [BsonElement("intervaloSondaSegundos")]
+    public int IntervaloSondaSegundos { get; set; } = 60;
+
+    [BsonElement("actualizadoEnUtc")]
+    public DateTime ActualizadoEnUtc { get; set; }
+}

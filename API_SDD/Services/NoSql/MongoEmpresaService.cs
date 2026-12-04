@@ -56,7 +56,8 @@ internal sealed class MongoEmpresaService : IEmpresaSqlService
             if (!string.IsNullOrWhiteSpace(query.Municipio))
             {
                 var mun = query.Municipio.Trim();
-                list = list.Where(e => e.MunicipioBase.Contains(mun, StringComparison.OrdinalIgnoreCase));
+                list = list.Where(e => MunicipalityResolver.ResolveForEmpresa(e, rutas)
+                    .Contains(mun, StringComparison.OrdinalIgnoreCase));
             }
 
             if (query.CalificacionMin.HasValue)
@@ -84,7 +85,7 @@ internal sealed class MongoEmpresaService : IEmpresaSqlService
                 Nombre = e.Nombre,
                 Siglas = e.Siglas,
                 Descripcion = e.Descripcion,
-                MunicipioBase = e.MunicipioBase,
+                MunicipioBase = MunicipalityResolver.ResolveForEmpresa(e, rutas),
                 CalificacionPromedio = e.CalificacionPromedio,
                 TotalEvaluaciones = e.TotalEvaluaciones,
                 MediosTransporte = e.MediosTransporte,
@@ -124,7 +125,7 @@ internal sealed class MongoEmpresaService : IEmpresaSqlService
                     Id = e.Id.ToString(),
                     Nombre = e.Nombre,
                     Siglas = e.Siglas,
-                    MunicipioBase = e.MunicipioBase,
+                    MunicipioBase = MunicipalityResolver.Resolve(e.MunicipioBase, $"{e.Nombre} {e.Siglas}"),
                     LogoUrl = e.LogoUrl,
                     CalificacionPromedio = e.CalificacionPromedio,
                 })

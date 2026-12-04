@@ -207,3 +207,60 @@ public sealed record DestinoUpsertRequest(
     double Longitud,
     IReadOnlyList<Guid>? RutasIds = null,
     bool Activo = true);
+
+public sealed record AdminSesionItemDto(
+    Guid Id,
+    Guid UsuarioId,
+    string NombreCompleto,
+    string Correo,
+    string Rol,
+    string DispositivoInfo,
+    DateTime FechaCreacionUtc,
+    DateTime FechaExpiracionUtc,
+    DateTime? UltimoAccesoUtc,
+    bool Activa);
+
+public sealed record AdminActividadItemDto(
+    string Id,
+    string Tipo,
+    string Actor,
+    string Descripcion,
+    DateTime FechaUtc,
+    string Estado);
+
+public sealed record AdminAuditoriaResponse(
+    int TotalSesionesActivas,
+    int TotalUsuariosActivos,
+    int TotalUsuariosRegistrados,
+    DateTime GeneradoEnUtc,
+    IReadOnlyList<AdminSesionItemDto> Sesiones,
+    IReadOnlyList<AdminActividadItemDto> ActividadReciente);
+
+public sealed record AdminServiceProbeDto(
+    string Nombre,
+    string Categoria,
+    string Estado,
+    int LatenciaMs,
+    string Detalle);
+
+public sealed record AdminSaludServiciosResponse(
+    string EstadoGlobal,
+    bool DesdeCache,
+    DateTime ConsultadoEnUtc,
+    int CacheTtlSegundos,
+    IReadOnlyList<AdminServiceProbeDto> Servicios);
+
+public sealed record AdminConfiguracionDto(
+    bool AnaliticaConsentimiento,
+    bool ModoMantenimiento,
+    int RetencionAuditoriaDias,
+    string IdiomaPanel,
+    int IntervaloSondaSegundos,
+    DateTime ActualizadoEnUtc);
+
+public sealed record AdminConfiguracionUpdateRequest(
+    bool AnaliticaConsentimiento,
+    bool ModoMantenimiento,
+    int RetencionAuditoriaDias,
+    string IdiomaPanel,
+    int IntervaloSondaSegundos);

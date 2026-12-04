@@ -159,6 +159,60 @@ internal sealed class MongoUsuarioPerfilService : IUsuarioPerfilService
         return new PagedUsuariosAdminResponseDto(total, p, totalPages, mapped);
     }
 
+    public async Task<UsuarioAdminItemDto> SetEstadoAdminAsync(
+        ClaimsPrincipal adminPrincipal,
+        Guid targetUsuarioId,
+        bool activo,
+        CancellationToken cancellationToken)
+    {
+        var sub = adminPrincipal.FindFirst("sub")?.Value;
+        if (Guid.TryParse(sub, out var adminId) && adminId == targetUsuarioId && !activo)
+        {
+            throw new RequestValidationException("No puedes inhabilitar tu propia cuenta de administrador.");
+        }
+
+        var user = await _store.GetUsuarioByIdAsync(targetUsuarioId, cancellationToken).ConfigureAwait(false)
+                   ?? throw new NotFoundException("Usuario no encontrado.");
+
+        var now = DateTime.UtcNow;
+        user.Activo = activo;
+        user.FechaActualizacion = now;
+        await _store.UpdateUsuarioAsync(user, cancellationToken).ConfigureAwait(false);
+
+        if (!activo)
+        {
+            await _store.RevokeAllRefreshTokensForUserAsync(user.Id, now, cancellationToken).ConfigureAwait(false);
+        }
+
+        return new UsuarioAdminItemDto(
+            user.Id,
+            user.NombreCompleto,
+            user.Correo,
+            user.RolNombre,
+            user.Activo,
+            user.UltimoAcceso);
+    }
+
+    public async Task<MessageResponseDto> DeleteAdminAsync(
+        ClaimsPrincipal adminPrincipal,
+        Guid targetUsuarioId,
+        CancellationToken cancellationToken)
+    {
+        var sub = adminPrincipal.FindFirst("sub")?.Value;
+        if (Guid.TryParse(sub, out var adminId) && adminId == targetUsuarioId)
+        {
+            throw new RequestValidationException("No puedes eliminar tu propia cuenta de administrador.");
+        }
+
+        var user = await _store.GetUsuarioByIdAsync(targetUsuarioId, cancellationToken).ConfigureAwait(false)
+                   ?? throw new NotFoundException("Usuario no encontrado.");
+
+        await _store.RevokeAllRefreshTokensForUserAsync(user.Id, DateTime.UtcNow, cancellationToken).ConfigureAwait(false);
+        await _store.DeleteUsuarioAsync(user.Id, cancellationToken).ConfigureAwait(false);
+
+        return new MessageResponseDto("Cuenta eliminada correctamente.");
+    }
+
     private async Task<UsuarioDoc> GetAuthenticatedUserAsync(ClaimsPrincipal principal, CancellationToken ct)
     {
         var sub = principal.FindFirst("sub")?.Value;

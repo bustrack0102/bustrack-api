@@ -199,6 +199,85 @@ internal sealed class UsuarioPerfilService : IUsuarioPerfilService
         return new PagedUsuariosAdminResponseDto(total, pagina, totalPaginas, items);
     }
 
+    public async Task<UsuarioAdminItemDto> SetEstadoAdminAsync(
+        ClaimsPrincipal adminPrincipal,
+        Guid targetUsuarioId,
+        bool activo,
+        CancellationToken cancellationToken)
+    {
+        var sub = adminPrincipal.FindFirst("sub")?.Value;
+        if (Guid.TryParse(sub, out var adminId) && adminId == targetUsuarioId && !activo)
+        {
+            throw new RequestValidationException("No puedes inhabilitar tu propia cuenta de administrador.");
+        }
+
+        var user = await _db.Usuarios
+            .Include(u => u.Rol)
+            .FirstOrDefaultAsync(u => u.Id == targetUsuarioId, cancellationToken)
+            .ConfigureAwait(false)
+            ?? throw new NotFoundException("Usuario no encontrado.");
+
+        var now = DateTime.UtcNow;
+        user.Activo = activo;
+        user.FechaActualizacion = now;
+
+        if (!activo)
+        {
+            var activeTokens = await _db.RefreshTokens
+                .Where(t => t.UsuarioId == user.Id && !t.Revocado)
+                .ToListAsync(cancellationToken)
+                .ConfigureAwait(false);
+            foreach (var token in activeTokens)
+            {
+                token.Revocado = true;
+                token.FechaRevocacion = now;
+            }
+        }
+
+        await _db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+
+        return new UsuarioAdminItemDto(
+            user.Id,
+            user.NombreCompleto,
+            user.Correo,
+            user.Rol?.Nombre ?? "Usuario",
+            user.Activo,
+            user.UltimoAcceso);
+    }
+
+    public async Task<MessageResponseDto> DeleteAdminAsync(
+        ClaimsPrincipal adminPrincipal,
+        Guid targetUsuarioId,
+        CancellationToken cancellationToken)
+    {
+        var sub = adminPrincipal.FindFirst("sub")?.Value;
+        if (Guid.TryParse(sub, out var adminId) && adminId == targetUsuarioId)
+        {
+            throw new RequestValidationException("No puedes eliminar tu propia cuenta de administrador.");
+        }
+
+        var user = await _db.Usuarios
+            .FirstOrDefaultAsync(u => u.Id == targetUsuarioId, cancellationToken)
+            .ConfigureAwait(false)
+            ?? throw new NotFoundException("Usuario no encontrado.");
+
+        var activeTokens = await _db.RefreshTokens
+            .Where(t => t.UsuarioId == user.Id && !t.Revocado)
+            .ToListAsync(cancellationToken)
+            .ConfigureAwait(false);
+        var now = DateTime.UtcNow;
+        foreach (var token in activeTokens)
+        {
+            token.Revocado = true;
+            token.FechaRevocacion = now;
+        }
+
+        _db.Usuarios.Remove(user);
+        await _db.SaveChangesAsync(cancellationToken).ConfigureAwait(false);
+
+        return new MessageResponseDto("Cuenta eliminada correctamente.");
+    }
+
     private async Task<Data.Entities.Usuario> GetAuthenticatedUserAsync(ClaimsPrincipal principal, CancellationToken cancellationToken)
     {
         var sub = principal.FindFirst("sub")?.Value;

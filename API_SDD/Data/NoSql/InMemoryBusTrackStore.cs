@@ -31,6 +31,7 @@ internal sealed class InMemoryBusTrackStore : IBusTrackNoSqlStore
     private readonly ConcurrentDictionary<Guid, FuenteDatoDoc> _fuentes = new();
     private readonly ConcurrentDictionary<string, ImportacionDoc> _importaciones = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<string, DispositivoFcmDoc> _dispositivos = new(StringComparer.OrdinalIgnoreCase);
+    private AdminPanelConfigDoc? _adminConfig;
 
     private int _medioSeq = 10;
 
@@ -111,8 +112,14 @@ internal sealed class InMemoryBusTrackStore : IBusTrackNoSqlStore
         return Task.CompletedTask;
     }
 
+    public Task<bool> DeleteUsuarioAsync(Guid id, CancellationToken ct) =>
+        Task.FromResult(_usuarios.TryRemove(id, out _));
+
     public Task<RefreshTokenDoc?> GetRefreshTokenByHashAsync(string tokenHash, CancellationToken ct) =>
         Task.FromResult(_refreshTokens.Values.FirstOrDefault(t => t.TokenHash == tokenHash));
+
+    public Task<IReadOnlyList<RefreshTokenDoc>> ListRefreshTokensAsync(CancellationToken ct) =>
+        Task.FromResult<IReadOnlyList<RefreshTokenDoc>>(_refreshTokens.Values.OrderByDescending(t => t.FechaExpiracion).ToList());
 
     public Task CreateRefreshTokenAsync(RefreshTokenDoc token, CancellationToken ct)
     {
@@ -503,5 +510,15 @@ internal sealed class InMemoryBusTrackStore : IBusTrackNoSqlStore
         }
 
         return Task.FromResult(false);
+    }
+
+    public Task<AdminPanelConfigDoc?> GetAdminPanelConfigAsync(CancellationToken ct) =>
+        Task.FromResult(_adminConfig);
+
+    public Task UpsertAdminPanelConfigAsync(AdminPanelConfigDoc doc, CancellationToken ct)
+    {
+        ArgumentNullException.ThrowIfNull(doc);
+        _adminConfig = doc;
+        return Task.CompletedTask;
     }
 }

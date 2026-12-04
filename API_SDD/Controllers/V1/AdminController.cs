@@ -79,4 +79,42 @@ public sealed class AdminController : ControllerBase
         var items = await _adminService.ListImportacionesAsync(fuenteDatoId, cancellationToken).ConfigureAwait(false);
         return Ok(items);
     }
+
+    [HttpGet("auditoria")]
+    [EnableRateLimiting("Admin")]
+    public async Task<IActionResult> GetAuditoria(
+        [FromQuery] int limite = 40,
+        CancellationToken cancellationToken = default)
+    {
+        var data = await _adminService.GetAuditoriaAsync(limite, cancellationToken).ConfigureAwait(false);
+        return Ok(data);
+    }
+
+    [HttpGet("salud-servicios")]
+    [EnableRateLimiting("Admin")]
+    public async Task<IActionResult> GetSaludServicios(
+        [FromQuery] bool forzar = false,
+        CancellationToken cancellationToken = default)
+    {
+        var data = await _adminService.GetSaludServiciosAsync(forzar, cancellationToken).ConfigureAwait(false);
+        return Ok(data);
+    }
+
+    [HttpGet("configuracion")]
+    [EnableRateLimiting("Admin")]
+    public async Task<IActionResult> GetConfiguracion(CancellationToken cancellationToken = default)
+    {
+        var data = await _adminService.GetConfiguracionAsync(cancellationToken).ConfigureAwait(false);
+        return Ok(data);
+    }
+
+    [HttpPut("configuracion")]
+    [EnableRateLimiting("ConcurrentWrites")]
+    public async Task<IActionResult> UpdateConfiguracion(
+        [FromBody] AdminConfiguracionUpdateRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        var data = await _adminService.UpdateConfiguracionAsync(request, cancellationToken).ConfigureAwait(false);
+        return Ok(data);
+    }
 }

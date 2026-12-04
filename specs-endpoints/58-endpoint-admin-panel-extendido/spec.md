@@ -10,3 +10,9 @@
 ## Seguridad
 - Todos los endpoints requieren `Authorization: Bearer <JWT>` con política `AdminPolicy` (`rol = Admin`).
 - Rate limiting aplicado (`Admin` para lectura, `ConcurrentWrites` para escritura).
+
+## Aprobación
+
+- [x] Revisión de arquitectura y contrato completada — fecha: 2026-12-03
+- [x] CHECKLIST_PR.md validado
+- [x] Sin conflicto con constitution.md

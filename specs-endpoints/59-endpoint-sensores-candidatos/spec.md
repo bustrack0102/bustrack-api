@@ -9,3 +9,9 @@
 ## Seguridad y validaciones
 - `POST /api/v1/sensores/lotes` requiere usuario autenticado con consentimiento de sensores activo (`ConsentimientoSensores = true`).
 - `PATCH /api/v1/admin/candidatos-parada/{id}/validar` requiere `AdminPolicy` y rate limiting `ConcurrentWrites`.
+
+## Aprobación
+
+- [x] Revisión de arquitectura y contrato completada — fecha: 2026-12-03
+- [x] CHECKLIST_PR.md validado
+- [x] Sin conflicto con constitution.md

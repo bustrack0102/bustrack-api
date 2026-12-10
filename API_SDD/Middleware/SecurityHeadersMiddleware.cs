@@ -11,6 +11,7 @@ internal sealed class SecurityHeadersMiddleware
     public const string NonceItemKey = "CspNonce";
 
     private static readonly string[] ExemptPrefixes = ["/scalar", "/openapi"];
+    private static readonly string[] NoStorePrefixes = ["/api/v1/auth", "/api/v1/usuarios", "/api/v1/admin"];
 
     private readonly RequestDelegate _next;
 
@@ -47,6 +48,14 @@ internal sealed class SecurityHeadersMiddleware
         headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
         headers["X-XSS-Protection"] = "0";
         headers["Cross-Origin-Resource-Policy"] = "same-origin";
+        headers["Cross-Origin-Opener-Policy"] = "same-origin";
+        headers["X-Permitted-Cross-Domain-Policies"] = "none";
+        headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
+        if (NoStorePrefixes.Any(p => context.Request.Path.StartsWithSegments(p, StringComparison.OrdinalIgnoreCase)))
+        {
+            headers.CacheControl = "no-store, no-cache, must-revalidate";
+            headers.Pragma = "no-cache";
+        }
         if (!IsExempt(context.Request.Path))
         {
             headers.ContentSecurityPolicy = string.Concat("default-src 'self'; script-src 'nonce-", nonce, "'");
